@@ -1302,73 +1302,204 @@ function best1RM(ex){var b=n(S.bench[ex]);if(b>0)return b;var mx=0;
 S.sessions.forEach(function(s){(s.sets||[]).forEach(function(t){if(t.ex===ex&&loadOf(t)>0){var v=epley(loadOf(t),t.r);if(v>mx)mx=v;}});});
 (S.draft.sets||[]).forEach(function(t){if(t.ex===ex&&loadOf(t)>0){var v=epley(loadOf(t),t.r);if(v>mx)mx=v;}});
 return mx;}
-function judge(t){
+function classifySessionSets(sets){
+  var out=[], byEx={};
+  (sets||[]).forEach(function(t,i){
+    if(!byEx[t.ex])byEx[t.ex]=[];
+    byEx[t.ex].push({t:t,idx:i,L:loadOf(t),rir:(t.rir===null||t.rir===undefined||t.rir==='')?null:n(t.rir)});
+  });
+  Object.keys(byEx).forEach(function(ex){
+    var arr=byEx[ex], topL=0;
+    arr.forEach(function(x){if(x.L>topL)topL=x.L;});
+    var firstHeavy=-1, seenHeavy=false;
+    for(var i=0;i<arr.length;i++){if(topL>0&&arr[i].L>=topL*0.8){firstHeavy=i;break;}}
+    arr.forEach(function(x,pos){
+      var tp=x.t.type||null, src=x.t.typeSrc||'auto', reason='';
+      if(!tp){
+        if(topL>0&&firstHeavy>0&&pos<firstHeavy){
+          if((x.L<=topL*0.5&&(x.rir===null||x.rir>=2))||(x.L<=topL*0.7&&(x.rir===null||x.rir>=3))){
+            tp='热身';reason='组前轻重预热';
+          }
+        }
+        if(!tp&&seenHeavy&&topL>0&&x.L>0&&x.L<=topL*0.75){
+          tp='递减';reason='工作组后降重';
+        }
+        if(!tp)tp='正式';
+      }
+      if(topL>0&&x.L>=topL*0.85)seenHeavy=true;
+      out[x.idx]={type:tp,typeSrc:src,reason:reason,L:x.L,rir:x.rir};
+    });
+  });
+  return out;
+}
+
+function judge(t,sessionSets,idx){
 var L=loadOf(t),rir=(t.rir===null||t.rir===undefined||t.rir==='')?null:n(t.rir);
-if(L<=0){if(rir===null)return{cls:'b-na',txt:'未记RIR',load:0,one:0};
- return rir<=2?{cls:'b-ok',txt:'有效',load:0,one:0}:rir<=3?{cls:'b-mid',txt:'边际',load:0,one:0}:{cls:'b-bad',txt:'无效',load:0,one:0};}
-var one=best1RM(t.ex);if(!one)return{cls:'b-ok',txt:'建基准',load:0,one:epley(L,n(t.r))};
-var pct=L/one*100;
-if(pct<MIN_LOAD)return{cls:'b-bad',txt:'无效(<30%)',load:pct,one:one};
-if(rir!==null&&rir>=4)return{cls:'b-bad',txt:'无效(RIR≥4)',load:pct,one:one};
-if(pct>=MIN_LOAD&&(rir===null||rir<=2))return{cls:'b-ok',txt:'有效',load:pct,one:one};
-return{cls:'b-mid',txt:'边际',load:pct,one:one};}
-function volMap(sets){var m={};(sets||[]).forEach(function(t){var k=t.mus||'未分类';m[k]=(m[k]||0)+1;});return m;}
+var clsInfo=(sessionSets&&idx!==undefined)?classifySessionSets(sessionSets)[idx]:null;
+var tp=t.type||(clsInfo&&clsInfo.type)||'正式';
+var one=L>0?best1RM(t.ex):0, pct=(L>0&&one>0)?(L/one*100):0;
+if(tp==='热身')return{cls:'b-na',txt:'热身',code:'warmup',type:'热身',load:pct,one:one};
+if(tp==='递减'){
+  if(L>0&&one>0&&pct<MIN_LOAD)return{cls:'b-bad',txt:'过轻递减(<30%)',code:'drop',type:'递减',load:pct,one:one};
+  return{cls:'b-mid',txt:'递减组',code:'drop',type:'递减',load:pct,one:one};
+}
+if(L<=0){
+  if(rir===null)return{cls:'b-na',txt:'未记RIR',code:'na',type:'正式',load:0,one:0};
+  return rir<=2?{cls:'b-ok',txt:'有效',code:'eff',type:'正式',load:0,one:0}:rir<=3?{cls:'b-mid',txt:'边际(RIR3)',code:'mid',type:'正式',load:0,one:0}:{cls:'b-bad',txt:'余力过多(RIR≥4)',code:'low',type:'正式',load:0,one:0};
+}
+if(!one){
+  if(rir===null)return{cls:'b-na',txt:'未记RIR',code:'na',type:'正式',load:0,one:epley(L,n(t.r))};
+  return rir<=2?{cls:'b-ok',txt:'建基准',code:'eff',type:'正式',load:100,one:epley(L,n(t.r))}:{cls:'b-mid',txt:'边际(RIR'+rir+')',code:'mid',type:'正式',load:100,one:epley(L,n(t.r))};
+}
+if(pct<MIN_LOAD)return{cls:'b-bad',txt:'偏轻(<30%)',code:'low',type:'正式',load:pct,one:one};
+if(rir===null)return{cls:'b-na',txt:'未记RIR',code:'na',type:'正式',load:pct,one:one};
+if(rir>=4)return{cls:'b-bad',txt:'余力过多(RIR≥4)',code:'low',type:'正式',load:pct,one:one};
+if(rir<=2)return{cls:'b-ok',txt:'有效',code:'eff',type:'正式',load:pct,one:one};
+return{cls:'b-mid',txt:'边际(RIR3)',code:'mid',type:'正式',load:pct,one:one};}
+
+function volMap(sets){
+  var m={}, cls=classifySessionSets(sets||[]);
+  (sets||[]).forEach(function(t,i){
+    if(cls[i]&&cls[i].type==='热身')return;
+    var k=t.mus||'未分类';m[k]=(m[k]||0)+1;
+  });
+  return m;
+}
 function weekBand(m){if(['胸','背','股四','腘绳/臀','肩中束'].indexOf(m)>=0)return[10,18];
 if(['肩前束','肩后束','二头','三头'].indexOf(m)>=0)return[8,15];return[6,12];}
 function rxOf(ex,mus){if(RX[ex])return RX[ex];
 return ['胸','背','股四','腘绳/臀','肩前束'].indexOf(mus)>=0?[8,12,2.5]:[12,15,2.5];}
 
 function analyze(s){
-var sets=s.sets||[],eff=0,mid=0,bad=0,na=0,far=0;
-sets.forEach(function(t){var j=judge(t);
-if(j.txt==='有效')eff++;else if(j.txt==='边际')mid++;else if(j.txt==='无效')bad++;else na++;
-if(t.rir!==null&&t.rir!==undefined&&n(t.rir)>2)far++;});
+var sets=s.sets||[],eff=0,mid=0,bad=0,na=0,warmup=0,drop=0,far=0;
+sets.forEach(function(t,i){var j=judge(t,sets,i);
+if(j.code==='eff')eff++;else if(j.code==='mid')mid++;else if(j.code==='low')bad++;
+else if(j.code==='warmup')warmup++;else if(j.code==='drop')drop++;else na++;
+if(t.rir!==null&&t.rir!==undefined&&t.rir!==''&&n(t.rir)>2)far++;});
+var formal=eff+mid+bad+na;
 var vm=volMap(sets),over=[];Object.keys(vm).forEach(function(k){if(vm[k]>CAP_HI)over.push({m:k,c:vm[k]});});
 var byEx={},order=[];sets.forEach(function(t){if(!byEx[t.ex]){byEx[t.ex]=[];order.push(t.ex);}byEx[t.ex].push(t);});
-var low=0,pat={};
-order.forEach(function(ex){var arr=byEx[ex],mx=0;arr.forEach(function(t){var L=loadOf(t);if(L>mx)mx=L;});
-arr.forEach(function(t,i){if(i>0&&mx>0&&loadOf(t)/mx<=.5)low++;});
-var p=PATTERN[ex];if(p)pat[p]=(pat[p]||0)+arr.length;});
+var low=drop,pat={};
+order.forEach(function(ex){var arr=byEx[ex];var p=PATTERN[ex];if(p)pat[p]=(pat[p]||0)+arr.length;});
 var dup=[];Object.keys(pat).forEach(function(p){if(pat[p]>=6)dup.push({p:p,c:pat[p]});});
-var rate=sets.length?eff/sets.length*100:0,g='C';
+var rate=formal?eff/formal*100:0,g='C';
 if(rate>=85&&!over.length&&!bad)g='S';else if(rate>=70&&over.length<=1)g='A';else if(rate>=50)g='B';
-return{sets:sets,eff:eff,mid:mid,bad:bad,na:na,far:far,rate:rate,vm:vm,over:over,byEx:byEx,order:order,low:low,dup:dup,grade:g,pat:pat};}
+return{sets:sets,formal:formal,eff:eff,mid:mid,bad:bad,na:na,warmup:warmup,drop:drop,far:far,rate:rate,vm:vm,over:over,byEx:byEx,order:order,low:low,dup:dup,grade:g,pat:pat};}
+
+function findLastExerciseLog(tpl,part){
+  var names=[tpl.ex].concat(tpl.aliases||[]);
+  var syner=(['三头','二头','肩中束','肩后束'].indexOf(tpl.mus)>=0);
+  var samePair=function(name){return isPair(name)===isPair(tpl.ex)&&isBW(name)===isBW(tpl.ex);};
+  for(var pass=0;pass<(syner?1:2);pass++){
+    for(var i=S.sessions.length-1;i>=0;i--){
+      var s=S.sessions[i];
+      if(pass===0&&s.part!==part)continue;
+      var matchedEx=null, arr=[];
+      (s.sets||[]).forEach(function(t){
+        if(names.indexOf(t.ex)>=0&&samePair(t.ex)){
+          if(!matchedEx)matchedEx=t.ex;
+          if(t.ex===matchedEx)arr.push(t);
+        }
+      });
+      if(arr.length){
+        var cls=classifySessionSets(arr), work=[];
+        arr.forEach(function(t,k){if(!cls[k]||cls[k].type==='正式')work.push(t);});
+        if(!work.length)work=arr;
+        return{date:s.date,ex:matchedEx,sets:work,all:arr};
+      }
+    }
+  }
+  return null;
+}
+
+function smartItemRx(tpl,part){
+  var log=findLastExerciseLog(tpl,part);
+  var w=tpl.baseW, recReps=tpl.repLo, adj='标准起点', basis='暂无近期同部位记录，按标准起点开练';
+  if(!log){
+    return Object.assign({},tpl,{w:w,recReps:recReps,adj:adj,basis:basis});
+  }
+  var work=log.sets, dt=log.date.slice(5);
+  var sum=work.slice(0,4).map(function(t){return (n(t.w)?fmt(n(t.w)):'自重')+'×'+n(t.r);}).join(' / ');
+  if(work.length>4)sum+='…';
+  if(tpl.step===0){
+    var mxR=0,allTop=true;
+    work.forEach(function(t){var r=n(t.r);if(r>mxR)mxR=r;if(r<tpl.repHi)allTop=false;});
+    w=0;recReps=allTop?tpl.repHi:Math.min(tpl.repHi,Math.max(tpl.repLo,mxR));
+    adj=allTop?'稳住上限':'稳步加次';
+    basis='上次 '+dt+'('+sum+') → 自重推向 '+tpl.repLo+'–'+tpl.repHi+'次';
+    return Object.assign({},tpl,{w:w,recReps:recReps,adj:adj,basis:basis});
+  }
+  var topW=0;work.forEach(function(t){if(n(t.w)>topW)topW=n(t.w);});
+  var firstW=n(work[0].w), firstR=n(work[0].r);
+  var topSets=work.filter(function(t){return n(t.w)===topW;});
+  var lastW=n(work[work.length-1].w);
+  /* Detect ramp overshoot or pyramid-down after failure */
+  var pyramidDown=(topW>0&&firstW===topW&&lastW<topW&&firstR<=tpl.repLo);
+  var rampFail=(topSets.length===1&&work.length>=3&&firstW<topW&&n(topSets[0].r)<=tpl.repLo&&(topSets[0].rir===0||topSets[0].rir===1));
+  if(pyramidDown||rampFail){
+    var prevWs=work.filter(function(t){return n(t.w)<topW;}).map(function(t){return n(t.w);});
+    var safeW=prevWs.length?Math.max.apply(null,prevWs):Math.max(0,Math.round((topW-tpl.step)*10)/10);
+    if(pyramidDown&&work.length>=3&&lastW<safeW)safeW=Math.round(((topW+lastW)/2)*2)/2;
+    w=safeW;recReps=tpl.repLo;adj='回调稳组';
+    basis='上次 '+dt+'('+sum+') 冲顶吃力 → 回调 '+wLabel(tpl.ex,w)+' 稳做 '+tpl.repLo+'–'+tpl.repHi+'次';
+    return Object.assign({},tpl,{w:w,recReps:recReps,adj:adj,basis:basis});
+  }
+  var minR=999,maxR=0,allHit=true;
+  topSets.forEach(function(t){
+    var rr=n(t.r),ri=(t.rir===null||t.rir===undefined||t.rir==='')?null:n(t.rir);
+    if(rr<minR)minR=rr;if(rr>maxR)maxR=rr;
+    if(rr<tpl.repHi||(ri!==null&&ri>2))allHit=false;
+  });
+  if(tpl.ex==='哑铃RDL'&&topW>=28&&minR>=12){
+    w=topW;recReps=tpl.repHi;adj='徒手稳/带可升';
+    basis='上次 '+dt+'('+sum+') → 徒手稳 28kg×12–14，配握力带可试 30kg';
+  }else if(isBW(tpl.ex)&&topW===0&&allHit&&topSets.length>=3){
+    w=2.5;recReps=6;adj='↑ 可挂配重';
+    basis='上次 '+dt+'('+sum+') 已稳满上限 → 可挂 +2.5kg 做 6–8次';
+  }else if(allHit&&topSets.length>=2){
+    w=Math.round((topW+tpl.step)*10)/10;recReps=tpl.repLo;adj='↑ 加最小档';
+    basis='上次 '+dt+'('+sum+') 全员达标 → 升 '+wLabel(tpl.ex,w)+'×'+tpl.repLo+'–'+tpl.repHi+'次';
+  }else{
+    w=topW;recReps=Math.min(tpl.repHi,Math.max(tpl.repLo,maxR));adj='稳重冲上限';
+    basis='上次 '+dt+'('+sum+') → 固定 '+wLabel(tpl.ex,w)+' 推向 '+tpl.repHi+'次';
+  }
+  return Object.assign({},tpl,{w:w,recReps:recReps,adj:adj,basis:basis});
+}
+
+function smartPlan(part){
+  var list=PLAN_TPL[part]||[];
+  return list.map(function(tpl){return smartItemRx(tpl,part);});
+}
 
 function buildRx(s,a){
-var out=[];
-a.order.forEach(function(ex){
-var arr=a.byEx[ex],mus=arr[0].mus,r=rxOf(ex,mus);
-if(!r[2]){out.push({ex:ex,w:0,reps:r[1],groups:arr.length,adj:'自重加次数'});return;}
-if(isBW(ex)&&n(arr[0].w)===0){
-  out.push({ex:'负重引体',w:5,reps:5,groups:4,adj:'稳步加配重+5kg'});return;
+  var plan=smartPlan(s.part);
+  if(plan.length){
+    return plan.map(function(it){
+      return{ex:it.ex,w:it.w,reps:it.repLo+'–'+it.repHi,recReps:it.recReps,groups:it.sets,adj:it.adj,rest:it.rest,basis:it.basis};
+    });
+  }
+  var out=[];
+  a.order.forEach(function(ex){
+    var arr=a.byEx[ex],mus=arr[0].mus,r=rxOf(ex,mus);
+    var top=0;arr.forEach(function(t){if(n(t.w)>top)top=n(t.w);});
+    out.push({ex:ex,w:top,reps:r[0]+'–'+r[1],recReps:r[0],groups:Math.min(4,Math.max(2,arr.length)),adj:'固定重量冲上限',rest:'90秒',basis:''});
+  });
+  return out;
 }
-var top=0;arr.forEach(function(t){if(n(t.w)>top)top=n(t.w);});
-var ts=arr.filter(function(t){return n(t.w)===top;}),maxR=0,allHit=true;
-ts.forEach(function(t){var rr=n(t.r),ri=(t.rir===null||t.rir===undefined)?null:n(t.rir);
-if(rr>maxR)maxR=rr;if(rr<r[1]||(ri!==null&&ri>2))allHit=false;});
-var nw,nr,adj;
-if(allHit&&ts.length>=2){
- nw=top+r[2];nr=r[0];adj='达上限·加最小档';
-}else{
- nw=top;nr=Math.min(r[1],maxR+1);adj='固定重量冲上限';
-}
-var g=arr.length;out.push({ex:ex,w:nw,reps:nr,groups:g>4?4:(g<2?3:g),adj:adj});});
-if(s.part==='胸'&&!a.pat['平推'])out.splice(1,0,{ex:'平板杠铃卧推',w:75,reps:6,groups:3,adj:'补力量锚点'});
-if(!a.vm['腹/核心'])out.push({ex:'反向卷腹',w:0,reps:15,groups:3,adj:'固定核心'});
-return out;}
 
 function flagsOf(s,a){
 var f=[];
-if(a.bad)f.push(['删掉 '+a.bad+' 组无效组','负荷 <30% 1RM 或 RIR>4，只留疲劳不长肉。','bad']);
+if(a.bad)f.push(['有 '+a.bad+' 组低效组','负荷 <30% 1RM 或 RIR≥4，下轮可精简掉节省体力。','bad']);
+if(a.na)f.push(['有 '+a.na+' 组未填余力 (RIR)','留空不计入有效率；下轮记得点一下快捷 RIR。','mid']);
 a.over.forEach(function(o){f.push([o.m+' 超单课上限 ('+o.c+'组)','单课控制在 8–12 组内效率最高。','mid']);});
 a.dup.forEach(function(d){f.push([d.p+' 动作重复 ('+d.c+'组)','同角度留 4 组即可，其余换平板或夹胸。','mid']);});
 if(s.part==='胸'&&!a.pat['平推'])f.push(['缺平板卧推力量锚点','下次保留 3 组平板杠铃维持绝对力量。','mid']);
-if(a.low)f.push([a.low+' 组递减降重过深','常规组不递减，仅末项末组可降一档收尾。','mid']);
-if(!a.vm['腹/核心'])f.push(['未练核心腹肌','每课末段固定 3 组卷腹/举腿。','mid']);
+if(a.low)f.push(['有 '+a.low+' 组递减降重','常规组保持同一重量，仅孤立动作末组可降一档收尾。','mid']);
+if(!a.vm['腹/核心'])f.push(['未练核心腹肌','每课末段固定 2–3 组卷腹/举腿。','mid']);
 return f;}
 
 function greensOf(s,a){
-var g=[];if(!a.bad)g.push('零无效废组');if(!a.low)g.push('全程稳重，无垃圾递减');
+var g=[];if(!a.bad)g.push('无偏轻或余力过多组');if(!a.low)g.push('全程稳重，未乱降重');
 if(!a.over.length)g.push('各肌群容量在 8–12 组甜点区');if(a.rate>=85)g.push('有效率 '+fmt(a.rate,0)+'%，机械张力充沛');
 if(a.vm['腹/核心'])g.push('核心腹肌已打卡');
 if(!g.length)g.push('完成记录');return g;}
