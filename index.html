@@ -1550,15 +1550,83 @@ t.textContent='已存 '+S.sessions.length+' 练 · 最新 '+(last?(last.date.sli
 /* SECTION: log, read-only prescription reference & selectable exercise tabs */
 function activePreset(part){
   if(S.customPresets && S.customPresets[part] && S.customPresets[part].length)return S.customPresets[part];
+  var sp=smartPlan(part);
+  if(sp.length)return sp.map(function(it){return [it.ex,it.mus,it.w,it.recReps,it.rir,it.sets,it.repLo+'–'+it.repHi,it.rest,it.basis,it.adj,it.restSec];});
   return PRESETS[part]||[];
+}
+
+function findRestSec(ex,part){
+  var list=PLAN_TPL[part]||[];
+  for(var i=0;i<list.length;i++){
+    if(list[i].ex===ex||(list[i].aliases||[]).indexOf(ex)>=0)return list[i].restSec||90;
+  }
+  return 90;
+}
+
+var restTimerId=null, restEndTs=0;
+function renderRestBar(){
+  var bar=el('restBar'), txt=el('restTxt');
+  if(!bar||!txt)return;
+  if(!restEndTs){bar.classList.add('hide');return;}
+  bar.classList.remove('hide');
+  var rem=Math.ceil((restEndTs-Date.now())/1000);
+  if(rem<=0){
+    bar.classList.add('done');
+    txt.textContent='✓ 休息完成，可以开下一组';
+    if(restTimerId){clearInterval(restTimerId);restTimerId=null;}
+    return;
+  }
+  bar.classList.remove('done');
+  var m=Math.floor(rem/60), s=rem%60;
+  txt.textContent='⏱ 建议组间休息 '+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
+}
+function startRest(sec){
+  restEndTs=Date.now()+(sec||90)*1000;
+  if(restTimerId)clearInterval(restTimerId);
+  renderRestBar();
+  restTimerId=setInterval(renderRestBar,500);
+}
+function addRest(sec){
+  if(!restEndTs||restEndTs<Date.now())restEndTs=Date.now();
+  restEndTs+=(sec||30)*1000;
+  if(!restTimerId)restTimerId=setInterval(renderRestBar,500);
+  renderRestBar();
+}
+function stopRest(){
+  if(restTimerId){clearInterval(restTimerId);restTimerId=null;}
+  restEndTs=0;
+  if(el('restBar'))el('restBar').classList.add('hide');
+}
+
+function stepW(dir){
+  var ex=el('iEx').value.trim(), cur=n(el('iW').value);
+  var step=(ex==='哈克深蹲'||ex==='自由杠铃深蹲')?5:(isPair(ex)?2:2.5);
+  el('iW').value=Math.max(0,Math.round((cur+dir*step)*10)/10);
+}
+function stepR(dir){
+  var cur=n(el('iR').value);
+  el('iR').value=Math.max(1,Math.round(cur+dir));
 }
 
 function selectExOption(ex,mus,w,r,rir){
   el('iEx').value=ex;
   if(mus)el('iMus').value=mus;
-  if(w!==undefined&&w!==null)el('iW').value=w;
-  if(r!==undefined&&r!==null)el('iR').value=r;
-  if(rir!==undefined&&rir!==null)el('iRIR').value=rir;
+  var draftMatch=(S.draft.sets||[]).filter(function(t){return t.ex===ex;});
+  if(draftMatch.length){
+    var lastD=draftMatch[draftMatch.length-1];
+    el('iW').value=lastD.w;
+    el('iR').value=lastD.r;
+    el('iRIR').value=(lastD.rir===null||lastD.rir===undefined)?'':lastD.rir;
+  }else{
+    if(w!==undefined&&w!==null)el('iW').value=w;
+    if(r!==undefined&&r!==null)el('iR').value=r;
+    el('iRIR').value=(rir===undefined||rir===null)?'':rir;
+  }
+  var rirP=el('rirPills');
+  if(rirP){
+    var rv=el('iRIR').value;
+    Array.prototype.forEach.call(rirP.children,function(b){b.classList.toggle('on',b.dataset.v===rv);});
+  }
   syncConv();
   var sel=el('exQuickSel'), isCustomSel=false;
   if(sel){
@@ -1577,25 +1645,34 @@ function renderRefPlan(part){
   var host=el('refPlanGrid'), tag=el('refPartTag');
   if(!host)return;
   clear(host);
-  var rows=activePreset(part);
+  var rows=activePreset(part), doneMap={};
+  (S.draft.sets||[]).forEach(function(t){doneMap[t.ex]=(doneMap[t.ex]||0)+1;});
   var totalSets=rows.reduce(function(a,r){return a+(r[5]||3);},0);
-  if(tag)tag.textContent=part+'日标准处方 · 共 '+rows.length+' 项 / '+totalSets+' 组';
+  if(tag)tag.textContent=part+'日智能处方 · '+rows.length+' 项 / '+totalSets+' 组';
   rows.forEach(function(r,idx){
     var d=document.createElement('div');
-    d.className='ref-item';
+    var doneCnt=doneMap[r[0]]||0;
+    d.className='ref-item'+(el('iEx').value.trim()===r[0]?' sel':'');
     d.title='点击将「'+r[0]+'」填入下方动作框';
+    var top=document.createElement('div');top.className='ri-top';
     var l=document.createElement('div');l.className='ri-l';
-    var b1=document.createElement('b');b1.textContent=(idx+1)+'. '+r[0];
-    var s1=document.createElement('span');s1.textContent=r[1]+' · 目标 RIR '+r[4];
+    var b1=document.createElement('b');b1.textContent=(idx+1)+'. '+r[0]+(doneCnt?(' · 已记'+doneCnt+'/'+(r[5]||3)):'');
+    var s1=document.createElement('span');s1.textContent=r[1]+' · 休 '+(r[7]||'90秒')+' · RIR '+(r[4]===undefined?1:r[4]);
     l.appendChild(b1);l.appendChild(s1);
     var rt=document.createElement('div');rt.className='ri-r';
-    var b2=document.createElement('b');b2.textContent=wLabel(r[0],r[2])+' × '+r[3]+'次';
-    var s2=document.createElement('span');s2.textContent='推荐 '+(r[5]||3)+' 组';
+    var b2=document.createElement('b');b2.textContent=wLabel(r[0],r[2])+' × '+(r[6]||r[3])+'次';
+    var s2=document.createElement('span');s2.textContent=(r[9]||'推荐')+' · '+(r[5]||3)+'组';
     rt.appendChild(b2);rt.appendChild(s2);
-    d.appendChild(l);d.appendChild(rt);
+    top.appendChild(l);top.appendChild(rt);
+    d.appendChild(top);
+    if(r[8]){
+      var why=document.createElement('div');why.className='ri-why';why.textContent=r[8];
+      d.appendChild(why);
+    }
     d.addEventListener('click',function(){
       selectExOption(r[0],r[1],r[2],r[3],r[4]);
-      toast('已选中动作：'+r[0],'ok');
+      renderRefPlan(part);
+      toast('已选中：'+r[0]+'（'+wLabel(r[0],r[2])+'）','ok');
     });
     host.appendChild(d);
   });
@@ -1606,13 +1683,13 @@ function renderPartPills(part){
   var opt0=document.createElement('option');opt0.value='';opt0.textContent='-- 点选'+part+'日常用动作 (或直接下方输入) --';
   sel.appendChild(opt0);
   var rows=activePreset(part), seen={}, curEx=el('iEx').value.trim(), isCustomSel=false;
-  var g1=document.createElement('optgroup');g1.label='📌 本日标准动作';
+  var g1=document.createElement('optgroup');g1.label='📌 本日智能动作';
   rows.forEach(function(r){
     seen[r[0]]=1;
     var o=document.createElement('option');
     o.value='std:'+r[0];
     o.dataset.ex=r[0];o.dataset.mus=r[1];o.dataset.w=r[2];o.dataset.r=r[3];o.dataset.rir=r[4];
-    o.textContent=r[0]+' · 参考 '+wLabel(r[0],r[2])+'×'+r[3];
+    o.textContent=r[0]+' · 建议 '+wLabel(r[0],r[2])+'×'+(r[6]||r[3]);
     if(curEx===r[0])o.selected=true;
     g1.appendChild(o);
   });
@@ -1626,7 +1703,7 @@ function renderPartPills(part){
       seen[c.ex]=1;
       var o=document.createElement('option');
       o.value='cus:'+cIdx;
-      o.dataset.ex=c.ex;o.dataset.mus=c.mus;o.dataset.w=c.w;o.dataset.r=c.r;o.dataset.rir=c.rir;
+      o.dataset.ex=c.ex;o.dataset.mus=c.mus;o.dataset.w=c.w;o.dataset.r=c.r;o.dataset.rir=(c.rir===null||c.rir===undefined)?'':c.rir;
       o.textContent='★ '+c.ex+' · 上次 '+wLabel(c.ex,c.w)+'×'+c.r;
       if(curEx===c.ex){o.selected=true;isCustomSel=true;}
       g2.appendChild(o);
@@ -1638,7 +1715,7 @@ function renderPartPills(part){
 
 function syncConv(){
 var v=el('iEx').value,lab=el('iWLab'),iw=el('iW'),tag=el('wHint'),h=el('convHint');
-if(BWADD[v]){lab.textContent='配重 kg (0=自重)';iw.placeholder='5';tag.textContent='体重+配重';
+if(BWADD[v]){lab.textContent='配重 kg (0=自重)';iw.placeholder='0';tag.textContent='体重+配重';
 h.textContent='引体填外加配重，自动加体重 '+fmt(S.profile.w)+'kg';}
 else if(BWONLY[v]){lab.textContent='自重 (填 0)';iw.placeholder='0';tag.textContent='纯自重';
 h.textContent='自重核心动作按 RIR 判定有效性';}
@@ -1661,12 +1738,21 @@ function renderFeelUI(){
 }
 
 function renderLog(){
-var adv=S.aiAdvice||{};
-el('aiTitle').textContent=adv.title||'🤖 AI 动态教练批注';
-el('aiDate').textContent=adv.date?('更新于 '+adv.date):'实时同步';
-el('aiText').textContent=adv.text||'对照下方「今日训练计划参考」，自主输入今日完成的动作与组次，保存后自动同步云端供 AI 动态分析。';
 var last=latest(), recPart=last?(NEXT_PART[last.part]||'胸'):'胸';
-el('cycleHint').textContent=last?('上次'+last.part+' → 顺延推荐：'+recPart+'日'):'循环：胸→腿→肩→背→休';
+var adv=S.aiAdvice||{};
+var advStale=last&&(!adv.date||adv.date<last.date);
+if(advStale){
+  el('aiTitle').textContent='🤖 动态训练提示（已按 '+last.date.slice(5)+' '+last.part+'日自动更新）';
+  el('aiDate').textContent='自动同步至 '+last.date;
+  var restTip=(last.part==='肩')?'上一课是肩日，若今天疲劳可先休息 1 天再开胸日。':'';
+  el('aiText').textContent=(restTip?restTip+' ':'')+'下方「今日训练计划参考」已按你最近同部位实练自动算出重量、次数与组间休息，直接点卡片即可填入。';
+}else{
+  el('aiTitle').textContent=adv.title||'🤖 动态训练提示';
+  el('aiDate').textContent=adv.date?('更新于 '+adv.date):'实时同步';
+  el('aiText').textContent=adv.text||'对照下方「今日训练计划参考」，点选动作即可自动填入推荐重量与组间休息。';
+}
+var restRecommend=last&&last.part==='肩'&&(last.date===today()||dshift(last.date,1)===today());
+el('cycleHint').textContent=restRecommend?('上次'+last.date.slice(5)+'肩 → 今日建议休1天 · 下轮练胸'):(last?('上次'+last.date.slice(5)+' '+last.part+' → 顺延推荐：'+recPart+'日'):'循环：胸→背→腿→肩→休');
 el('sDate').value=S.draft.date||today();
 el('sPart').value=S.draft.part||recPart;
 el('sDur').value=S.draft.dur||'';
@@ -1682,7 +1768,7 @@ if(el('dClear'))el('dClear').classList.toggle('hide',sets.length===0);
 if(el('dCheckGrid'))el('dCheckGrid').classList.toggle('hide',sets.length===0);
 
 sets.forEach(function(t,idx){
-tb.insertAdjacentHTML('beforeend',T.drow);var tr=tb.lastElementChild,j=judge(t);
+tb.insertAdjacentHTML('beforeend',T.drow);var tr=tb.lastElementChild,j=judge(t,sets,idx);
 tr.dataset.idx=String(idx);
 tr.querySelector('.c2').textContent=(idx+1)+'. '+t.ex;
 tr.querySelector('.c3').textContent=t.mus;
@@ -1713,20 +1799,22 @@ S.draft.sets.splice(idx,0,m);dragIdx=null;persist();renderLog();});
 });
 
 var vh=el('dVol');clear(vh);var vm=volMap(sets),keys=Object.keys(vm);
-if(!keys.length)vh.innerHTML='<div class="empty">添加组次后实时核查容量。</div>';
+if(!keys.length)vh.innerHTML='<div class="empty">添加组次后实时核查容量（热身组不计入容量）。</div>';
 keys.forEach(function(k){var c=vm[k],cls=c>CAP_HI?'bad':c>=CAP_LO?'ok':'mid',bar=c>CAP_HI?'bad':'';
-barItem(vh,k,'本课 '+c+' 组 · 建议上限 '+CAP_HI+' 组',c>CAP_HI?'超量':c>=CAP_LO?'最佳区间':'适中',
+barItem(vh,k,'本课正式 '+c+' 组 · 建议上限 '+CAP_HI+' 组',c>CAP_HI?'超量':c>=CAP_LO?'最佳区间':'适中',
 cls,c/CAP_HI*100,bar,CAP_LO/CAP_HI*100,100);});
 
 var qh=el('dQual');clear(qh);
-var eff=0,mid=0,bad=0;sets.forEach(function(t){var j=judge(t);
-if(j.txt==='有效')eff++;else if(j.txt==='边际')mid++;else if(j.txt==='无效')bad++;});
-var rate=sets.length?eff/sets.length*100:0;
+var eff=0,mid=0,bad=0,na=0,wm=0,dp=0;
+sets.forEach(function(t,i){var j=judge(t,sets,i);
+if(j.code==='eff')eff++;else if(j.code==='mid')mid++;else if(j.code==='low')bad++;
+else if(j.code==='warmup')wm++;else if(j.code==='drop')dp++;else na++;});
+var formal=eff+mid+bad+na, rate=formal?eff/formal*100:0;
 metric(qh,'有效组',String(eff),'≥30%1RM 且 RIR≤2','ok');
-metric(qh,'边际组',String(mid),'RIR 3 (余力偏多)','warn');
-metric(qh,'无效组',String(bad),'<30%1RM 或 RIR≥4',bad?'bad':'ok');
-metric(qh,'有效率',fmt(rate,0)+'%','目标 ≥85%',rate>=85?'ok':rate>=70?'warn':'bad');
-el('dQualNote').textContent='提示：负荷 ≥30% 1RM 且接近力竭（RIR 0–2）即产生有效肌肥大刺激；最后一个孤立动作末组可 RIR 0 并降一档收尾。';
+metric(qh,'边际/递减',String(mid+dp),'RIR3 '+mid+' · 递减 '+dp,'warn');
+metric(qh,'低效组',String(bad),'<30%1RM 或 RIR≥4',bad?'bad':'ok');
+metric(qh,'有效率',formal?(fmt(rate,0)+'%'):'—','未记RIR '+na+' · 热身 '+wm,rate>=85?'ok':rate>=70?'warn':'bad');
+el('dQualNote').textContent='提示：系统自动识别组前轻重为「热身」（不计入容量）；未记 RIR 不计入有效率；正式组 负荷 ≥30% 1RM 且 RIR 0–2 即为有效刺激。';
 syncConv();}
 
 function addSet(count){
@@ -1737,7 +1825,7 @@ if(!ex){toast('请先点选或输入动作名称','bad');return;}
 if(r<=0){toast('请填写完成次数','bad');return;}
 var finalMus=mus||EXMAP[ex]||'未分类';
 EXMAP[ex]=finalMus;
-var rirVal=rr===''?1:n(rr);
+var rirVal=(rr===''||rr===null||rr===undefined)?null:n(rr);
 for(var i=0;i<cnt;i++){
   S.draft.sets.push({id:uid(),ex:ex,mus:finalMus,w:w,r:r,rir:rirVal});
 }
@@ -1751,18 +1839,32 @@ if(!inPreset){
   else{S.customEx[part].push({ex:ex,mus:finalMus,w:w,r:r,rir:rirVal});}
 }
 persist();renderLog();
-toast('已添加 '+cnt+' 组 '+ex+(!inPreset&&!existingCustom?'（已自动保存至常用动作选项卡）':''),'ok');}
+startRest(findRestSec(ex,part));
+toast('已添加 '+cnt+' 组 '+ex+(!inPreset&&!existingCustom?'（已保存至常用动作）':''),'ok');}
 
 function saveSession(jump){
 if(!S.draft.sets.length){toast('还没有组次可保存','bad');return;}
-var savedPart=S.draft.part;
+var targetDate=S.draft.date||today(), savedPart=S.draft.part;
 var feelStr=S.draft.feel||S.draft.note||'';
-S.sessions.push({id:uid(),date:S.draft.date||today(),part:savedPart,dur:n(S.draft.dur)||null,
-feel:feelStr,note:feelStr,sets:S.draft.sets.slice()});
+var exist=null;
+for(var i=S.sessions.length-1;i>=0;i--){
+  if(S.sessions[i].date===targetDate&&S.sessions[i].part===savedPart){exist=S.sessions[i];break;}
+}
+if(exist&&window.confirm(targetDate+' 已有「'+savedPart+'日」记录（'+exist.sets.length+'组），是否将本次 '+S.draft.sets.length+' 组合并进去？（取消则另存一堂）')){
+  S.draft.sets.forEach(function(t){exist.sets.push(t);});
+  if(n(S.draft.dur)>0)exist.dur=n(S.draft.dur);
+  if(feelStr){exist.feel=feelStr;exist.note=feelStr;}
+  exist.updatedAt=Date.now();
+}else{
+  S.sessions.push({id:uid(),date:targetDate,part:savedPart,dur:n(S.draft.dur)||null,
+  feel:feelStr,note:feelStr,updatedAt:Date.now(),sets:S.draft.sets.slice()});
+}
 S.sessions.sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:0;});
-S.draft.sets=[];S.draft.feel='';S.draft.note='';S.draft.part=NEXT_PART[savedPart]||'胸';
+userPickedPart=false;
+S.draft={date:today(),part:NEXT_PART[savedPart]||'胸',dur:'',feel:'',note:'',sets:[]};
+stopRest();
 persist();renderLog();renderStore();
-toast('已保存 '+savedPart+'日训练','ok');
+toast('已保存 '+targetDate+' '+savedPart+'日训练','ok');
 if(jump)go('review');}
 
 /* SECTION: review */
@@ -1778,16 +1880,16 @@ el('rvOpen').disabled=true;return;}
 el('rvOpen').disabled=false;
 var a=analyze(s);
 var badge=el('rvBadge');badge.className='gbadge g-'+a.grade;badge.firstElementChild.textContent=a.grade;
-var titles={S:'S 级 · 极佳',A:'A 级 · 良好',B:'B 级 · 有冗余',C:'C 级 · 需重排'};
-var descs={S:'零废组、张力饱满、容量精准。继续保持！',A:'主体高效，细节微调见下方。',
-B:'存在边际或低效组，下次精简组数。',C:'无效递减或轻重量组过多，请直接载入标准处方。'};
+var titles={S:'高效 · 质量佳',A:'良好 · 微调即可',B:'偏散 · 可精简',C:'待优化 · 建议调整'};
+var descs={S:'无低效组、负荷充足、容量精准。继续按双进阶稳推！',A:'主体高效，细节微调见下方。',
+B:'存在偏轻或余力过多组，下轮可精简组数。',C:'低效组或未记余力组较多，建议下轮直接按智能处方练。'};
 el('rvTitle').textContent=titles[a.grade];el('rvDesc').textContent=descs[a.grade];
-[[s.part+'日','b-cy'],[s.sets.length+' 组','b-na'],[(s.dur||65)+' 分钟','b-na']].forEach(function(x){
+[[s.part+'日','b-cy'],[s.sets.length+' 组 (热身'+a.warmup+')','b-na'],[(s.dur||65)+' 分钟','b-na']].forEach(function(x){
 var sp=document.createElement('span');sp.className='badge '+x[1];sp.textContent=x[0];meta.appendChild(sp);});
-metric(nums,'有效率',fmt(a.rate,0)+'%',a.eff+' / '+a.sets.length+' 组',a.rate>=85?'ok':a.rate>=70?'warn':'bad');
-metric(nums,'总组数',String(a.sets.length),'单肌群上限 '+CAP_HI,'cy');
-metric(nums,'无效组',String(a.bad),a.bad?'需砍除':'零废组',a.bad?'bad':'ok');
-metric(nums,'节奏',s.dur?fmt(s.dur/a.sets.length,1):'2.8','分钟 / 组','li');
+metric(nums,'有效率',a.formal?(fmt(a.rate,0)+'%'):'—',a.eff+' / '+a.formal+' 正式组',a.rate>=85?'ok':a.rate>=70?'warn':'bad');
+metric(nums,'正式组数',String(a.formal),'单肌群上限 '+CAP_HI,'cy');
+metric(nums,'低效组',String(a.bad),a.bad?'建议精简':'无低效组',a.bad?'bad':'ok');
+metric(nums,'节奏',s.dur?fmt(s.dur/s.sets.length,1):'2.8','分钟 / 组','li');
 var fl=flagsOf(s,a);
 if(!fl.length)item(fh,'无违规项','容量、负荷与动作结构全部符合健体标准。','完美','ok');
 fl.slice(0,5).forEach(function(x){item(fh,x[0],x[1],'优化',x[2]);});
@@ -1797,14 +1899,15 @@ rx.forEach(function(r){tb.insertAdjacentHTML('beforeend',T.prow);var tr=tb.lastE
 tr.querySelector('.c1').textContent=r.ex;tr.querySelector('.c2').textContent=wLabel(r.ex,r.w);
 tr.querySelector('.c3').textContent=r.reps+' 次';tr.querySelector('.c4').textContent=r.groups+' 组';
 var b=tr.querySelector('.badge');b.textContent=r.adj;
-b.classList.add(r.adj.indexOf('加')>=0?'b-li':'b-cy');});
+b.classList.add(r.adj.indexOf('↑')>=0||r.adj.indexOf('加')>=0?'b-li':r.adj.indexOf('回调')>=0?'b-mid':'b-cy');});
 el('rxLoad').onclick=function(){
 var expanded=[];
 rx.forEach(function(r){
-  for(var i=0;i<(r.groups||3);i++)expanded.push({id:uid(),ex:r.ex,mus:EXMAP[r.ex]||'未分类',w:r.w,r:r.reps,rir:1});
+  var repNum=r.recReps||parseInt(r.reps,10)||10;
+  for(var i=0;i<(r.groups||3);i++)expanded.push({id:uid(),ex:r.ex,mus:EXMAP[r.ex]||'未分类',w:r.w,r:repNum,rir:1});
 });
-S.draft={date:today(),part:s.part,dur:'',note:'',sets:expanded};
-persist();go('log');toast('已载入下次 '+s.part+'日进阶处方 ('+expanded.length+' 组)','ok');};
+S.draft={date:today(),part:s.part,dur:'',feel:'',note:'',sets:expanded};
+persist();go('log');toast('已载入下次 '+s.part+'日智能处方 ('+expanded.length+' 组)','ok');};
 el('rvOpen').onclick=function(){openDrawer(s.id);};
 renderWeek(wk,s.date);}
 
