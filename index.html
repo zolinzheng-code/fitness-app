@@ -1059,25 +1059,153 @@ function renderCloudStatus(){
   }
 }
 
+function parseRemotePayload(cc,res){
+  if(cc.provider==='jsonbin')return res.record||res;
+  var files=res.files||{};
+  var fobj=files[CLOUDFILE]||files[Object.keys(files)[0]];
+  return (fobj&&fobj.content)?JSON.parse(fobj.content):null;
+}
+
+function mergeDictTs(a,b){
+  var out=Object.assign({},a||{});
+  Object.keys(b||{}).forEach(function(k){
+    var v=b[k];
+    if(typeof v==='number'&&typeof out[k]==='number')out[k]=Math.max(out[k],v);
+    else if(v)out[k]=v;
+  });
+  return out;
+}
+
+function mergeRemote(remote){
+  if(!remote||typeof remote!=='object')return false;
+  var changed=false;
+  var ld=S.deleted||{sessions:{},measures:{},foodItems:{}}, rd=remote.deleted||{};
+  S.deleted={
+    sessions:mergeDictTs(ld.sessions,rd.sessions),
+    measures:mergeDictTs(ld.measures,rd.measures),
+    foodItems:mergeDictTs(ld.foodItems,rd.foodItems)
+  };
+  var sMap={};
+  (remote.sessions||[]).forEach(function(rs){
+    if(rs&&rs.id&&!S.deleted.sessions[rs.id])sMap[rs.id]=rs;
+  });
+  (S.sessions||[]).forEach(function(ls){
+    if(!ls||!ls.id||S.deleted.sessions[ls.id])return;
+    var rs=sMap[ls.id];
+    if(!rs){sMap[ls.id]=ls;return;}
+    var lu=ls.updatedAt||0, ru=rs.updatedAt||0;
+    if(ru>lu)sMap[ls.id]=rs;
+    else if(lu>ru)sMap[ls.id]=ls;
+    else sMap[ls.id]=(ls.sets||[]).length>=(rs.sets||[]).length?ls:rs;
+  });
+  var mergedS=Object.keys(sMap).map(function(k){return sMap[k];});
+  mergedS.sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:0;});
+  if(JSON.stringify(mergedS)!==JSON.stringify(S.sessions)){S.sessions=mergedS;changed=true;}
+
+  var mMap={};
+  (remote.measures||[]).forEach(function(rm){
+    if(rm&&rm.date&&!S.deleted.measures[rm.date])mMap[rm.date]=rm;
+  });
+  (S.measures||[]).forEach(function(lm){
+    if(!lm||!lm.date||S.deleted.measures[lm.date])return;
+    var rm=mMap[lm.date];
+    if(!rm){mMap[lm.date]=lm;return;}
+    var lu=lm.updatedAt||0, ru=rm.updatedAt||0;
+    mMap[lm.date]=lu>=ru?Object.assign({},rm,lm):Object.assign({},lm,rm);
+  });
+  var mergedM=Object.keys(mMap).map(function(k){return mMap[k];});
+  mergedM.sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:0;});
+  if(JSON.stringify(mergedM)!==JSON.stringify(S.measures)){S.measures=mergedM;changed=true;}
+
+  if(remote.food){
+    if(!S.food)S.food={};
+    Object.keys(remote.food).forEach(function(dt){
+      var rf=remote.food[dt], lf=S.food[dt];
+      if(!lf){S.food[dt]=rf;changed=true;return;}
+      var itMap={};
+      (rf.items||[]).forEach(function(it){if(it&&it.id&&!S.deleted.foodItems[it.id])itMap[it.id]=it;});
+      (lf.items||[]).forEach(function(it){
+        if(!it||!it.id||S.deleted.foodItems[it.id])return;
+        var rit=itMap[it.id];
+        if(!rit){itMap[it.id]=it;return;}
+        var lu=it.updatedAt||0, ru=rit.updatedAt||0;
+        if((it.known&&!rit.known)||lu>ru)itMap[it.id]=it;
+        else if((rit.known&&!it.known)||ru>lu)itMap[it.id]=rit;
+      });
+      var items=Object.keys(itMap).map(function(k){return itMap[k];});
+      var luf=lf.updatedAt||0, ruf=rf.updatedAt||0;
+      var outF=Object.assign({},luf>=ruf?lf:rf);
+      outF.items=items;
+      if(items.length){
+        outF.p=Math.round(items.reduce(function(a,x){return a+n(x.p);},0)*10)/10;
+        outF.c=Math.round(items.reduce(function(a,x){return a+n(x.c);},0)*10)/10;
+        outF.f=Math.round(items.reduce(function(a,x){return a+n(x.f);},0)*10)/10;
+      }
+      outF.w=(luf===ruf)?Math.max(n(lf.w),n(rf.w)):(luf>ruf?n(lf.w):n(rf.w));
+      if(JSON.stringify(outF)!==JSON.stringify(lf)){S.food[dt]=outF;changed=true;}
+    });
+  }
+  if(remote.customFoods){
+    var cfMap={};
+    (remote.customFoods||[]).concat(S.customFoods||[]).forEach(function(x){if(x&&x.n)cfMap[x.n]=x;});
+    var mergedCF=Object.keys(cfMap).map(function(k){return cfMap[k];});
+    if(JSON.stringify(mergedCF)!==JSON.stringify(S.customFoods||[])){S.customFoods=mergedCF;changed=true;}
+  }
+  if(remote.customEx){
+    if(!S.customEx)S.customEx={'胸':[],'腿':[],'肩':[],'背':[]};
+    Object.keys(remote.customEx).forEach(function(pt){
+      var exMap={};
+      (remote.customEx[pt]||[]).concat(S.customEx[pt]||[]).forEach(function(x){if(x&&x.ex)exMap[x.ex]=x;});
+      S.customEx[pt]=Object.keys(exMap).map(function(k){return exMap[k];});
+    });
+  }
+  if(remote.bench)S.bench=Object.assign({},remote.bench,S.bench);
+  if(remote.profile&&(remote.profileUpdatedAt||0)>(S.profileUpdatedAt||0)){
+    S.profile=Object.assign({},S.profile,remote.profile);
+    S.profileUpdatedAt=remote.profileUpdatedAt||Date.now();
+    changed=true;
+  }else if(remote.profile&&!S.profileUpdatedAt&&JSON.stringify(remote.profile)!==JSON.stringify(S.profile)){
+    S.profile=Object.assign({},S.profile,remote.profile);
+    changed=true;
+  }
+  if(remote.aiAdvice&&(!S.aiAdvice||(remote.aiAdvice.date||'')>=(S.aiAdvice.date||''))){
+    if(JSON.stringify(remote.aiAdvice)!==JSON.stringify(S.aiAdvice)){S.aiAdvice=remote.aiAdvice;changed=true;}
+  }
+  if(remote.customPresets&&!S.customPresets)S.customPresets=remote.customPresets;
+  S.updatedAt=Math.max(S.updatedAt||0,remote.updatedAt||Date.now());
+  return changed;
+}
+
 function cloudPush(silent){
   var cc=loadCloudCfg();
   if(!cc.token||!cc.id){if(!silent)toast('请先填写 Token 并连接云端','bad');return;}
   cloudState='syncing';renderCloudStatus();
-  var url=cc.provider==='jsonbin'?('https://api.jsonbin.io/v3/b/'+cc.id):('https://api.github.com/gists/'+cc.id);
-  var method=cc.provider==='jsonbin'?'PUT':'PATCH';
-  var headers={'Content-Type':'application/json'};
-  if(cc.provider==='jsonbin')headers['X-Master-Key']=cc.token;
-  else{headers['Authorization']='token '+cc.token;headers['Accept']='application/vnd.github+json';}
-  var body=cc.provider==='jsonbin'?JSON.stringify(S):JSON.stringify({files:{'trainstand_cloud_v1.json':{content:JSON.stringify(S,null,2)}}});
-  fetch(url,{method:method,headers:headers,body:body}).then(function(r){
+  var getUrl=cc.provider==='jsonbin'?('https://api.jsonbin.io/v3/b/'+cc.id+'/latest'):('https://api.github.com/gists/'+cc.id);
+  var getH={};
+  if(cc.provider==='jsonbin')getH['X-Master-Key']=cc.token;
+  else{getH['Authorization']='token '+cc.token;getH['Accept']='application/vnd.github+json';}
+  fetch(getUrl,{headers:getH,cache:'no-store'}).then(function(r){
+    if(!r.ok)throw new Error('读取远端失败 HTTP '+r.status);
+    return r.json();
+  }).then(function(res){
+    var remote=parseRemotePayload(cc,res);
+    if(remote&&(remote.sessions||remote.profile)){mergeRemote(remote);persist(true);}
+    var url=cc.provider==='jsonbin'?('https://api.jsonbin.io/v3/b/'+cc.id):('https://api.github.com/gists/'+cc.id);
+    var method=cc.provider==='jsonbin'?'PUT':'PATCH';
+    var headers={'Content-Type':'application/json'};
+    if(cc.provider==='jsonbin')headers['X-Master-Key']=cc.token;
+    else{headers['Authorization']='token '+cc.token;headers['Accept']='application/vnd.github+json';}
+    var body=cc.provider==='jsonbin'?JSON.stringify(S):JSON.stringify({files:{'trainstand_cloud_v1.json':{content:JSON.stringify(S,null,2)}}});
+    return fetch(url,{method:method,headers:headers,body:body});
+  }).then(function(r){
     if(!r.ok)throw new Error('HTTP '+r.status);
     return r.json();
   }).then(function(){
-    cloudState='ok';cc.lastSync=Date.now();saveCloudCfg(cc);
-    if(!silent)toast('☁️ 已推送至云端，电脑与AI可实时读取','ok');
+    cloudState='ok';cc.lastSync=Date.now();saveCloudCfg(cc);renderAll();
+    if(!silent)toast('☁️ 已安全合并并推送至云端','ok');
   }).catch(function(e){
     cloudState='err';renderCloudStatus();
-    if(!silent)toast('云端推送失败: '+e.message,'bad');
+    if(!silent)toast('云端推送已中止（防覆盖保护）：'+e.message,'bad');
   });
 }
 
@@ -1093,51 +1221,12 @@ function cloudPull(silent){
     if(!r.ok)throw new Error('HTTP '+r.status);
     return r.json();
   }).then(function(res){
-    var remote=null;
-    if(cc.provider==='jsonbin')remote=res.record||res;
-    else{
-      var files=res.files||{};
-      var fobj=files[CLOUDFILE]||files[Object.keys(files)[0]];
-      if(fobj&&fobj.content)remote=JSON.parse(fobj.content);
-    }
+    var remote=parseRemotePayload(cc,res);
     if(!remote||(!remote.sessions&&!remote.profile))throw new Error('云端无有效数据');
-    var hasNewFood=false;
-    if(remote.food){
-      Object.keys(remote.food).forEach(function(dt){
-        var rf=remote.food[dt],lf=(S.food||{})[dt];
-        if(!lf||((rf.items||[]).length>(lf.items||[]).length)||(rf.w>(lf.w||0)))hasNewFood=true;
-      });
-    }
-    var needPull=!silent
-      ||(remote.updatedAt&&remote.updatedAt>(S.updatedAt||0))
-      ||(remote.sessions&&remote.sessions.length>S.sessions.length)
-      ||hasNewFood
-      ||JSON.stringify(remote.customFoods||[])!==JSON.stringify(S.customFoods||[])
-      ||JSON.stringify(remote.customEx||{})!==JSON.stringify(S.customEx||{})
-      ||JSON.stringify(remote.profile||{})!==JSON.stringify(S.profile||{})
-      ||JSON.stringify(remote.aiAdvice)!==JSON.stringify(S.aiAdvice);
-    if(needPull){
-      S.updatedAt=Math.max(S.updatedAt||0,remote.updatedAt||Date.now());
-      if(remote.profile)S.profile=Object.assign(S.profile,remote.profile);
-      if(remote.aiAdvice)S.aiAdvice=remote.aiAdvice;
-      if(remote.customPresets)S.customPresets=remote.customPresets;
-      if(remote.customEx)S.customEx=Object.assign(S.customEx||{'胸':[],'腿':[],'肩':[],'背':[]},remote.customEx);
-      if(remote.customFoods)S.customFoods=remote.customFoods;
-      if(remote.bench)S.bench=Object.assign(S.bench,remote.bench);
-      if(remote.food){
-        if(!S.food)S.food={};
-        Object.keys(remote.food).forEach(function(dt){
-          var rf=remote.food[dt],lf=S.food[dt];
-          if(!lf||!silent||(remote.updatedAt&&remote.updatedAt>=(S.updatedAt||0))){S.food[dt]=rf;}
-          else if((rf.items||[]).length&&!(lf.items||[]).length){S.food[dt]=rf;}
-        });
-      }
-      if(remote.measures)S.measures=remote.measures;
-      if(remote.sessions&&remote.sessions.length)S.sessions=remote.sessions;
-      persist(true);renderAll();
-      toast('☁️ 已从云端同步最新数据与 AI 处方','ok');
-    }else if(!silent){
-      toast('☁️ 当前已是最新数据','ok');
+    var changed=mergeRemote(remote);
+    if(changed||!silent){
+      if(changed){persist(true);renderAll();toast('☁️ 已从云端安全合并最新数据','ok');}
+      else if(!silent){toast('☁️ 当前已是最新数据','ok');}
     }
     cloudState='ok';cc.lastSync=Date.now();saveCloudCfg(cc);
   }).catch(function(e){
@@ -1149,45 +1238,7 @@ function cloudPull(silent){
 function cloudSync(silent){
   var cc=loadCloudCfg();
   if(!cc.token||!cc.id){if(!silent)toast('⚠️ 尚未绑定云端！请先粘贴绑定码','bad');return;}
-  cloudState='syncing';renderCloudStatus();
-  var url=cc.provider==='jsonbin'?('https://api.jsonbin.io/v3/b/'+cc.id+'/latest'):('https://api.github.com/gists/'+cc.id);
-  var headers={};
-  if(cc.provider==='jsonbin')headers['X-Master-Key']=cc.token;
-  else{headers['Authorization']='token '+cc.token;headers['Accept']='application/vnd.github+json';}
-  fetch(url,{headers:headers,cache:'no-store'}).then(function(r){
-    if(!r.ok)throw new Error('HTTP '+r.status);
-    return r.json();
-  }).then(function(res){
-    var remote=null;
-    if(cc.provider==='jsonbin')remote=res.record||res;
-    else{
-      var files=res.files||{};
-      var fobj=files[CLOUDFILE]||files[Object.keys(files)[0]];
-      if(fobj&&fobj.content)remote=JSON.parse(fobj.content);
-    }
-    if(remote){
-      if(remote.aiAdvice)S.aiAdvice=remote.aiAdvice;
-      if(remote.food){
-        if(!S.food)S.food={};
-        Object.keys(remote.food).forEach(function(dt){
-          var rf=remote.food[dt],lf=S.food[dt];
-          if(!lf){S.food[dt]=rf;}
-          else if((rf.items||[]).length>(lf.items||[]).length && !n(lf.p) && !n(lf.c)){S.food[dt]=rf;}
-        });
-      }
-      if(remote.sessions&&remote.sessions.length){
-        var seen={};S.sessions.forEach(function(s){if(s.id)seen[s.id]=1;});
-        remote.sessions.forEach(function(rs){if(rs.id&&!seen[rs.id])S.sessions.push(rs);});
-        S.sessions.sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:0;});
-      }
-      if(remote.customFoods&&!(S.customFoods||[]).length)S.customFoods=remote.customFoods;
-      persist(true);renderAll();
-    }
-    cloudPush(silent);
-  }).catch(function(e){
-    cloudState='err';renderCloudStatus();
-    if(!silent)toast('云端同步失败: '+e.message,'bad');
-  });
+  cloudPush(silent);
 }
 
 function cloudInit(){
