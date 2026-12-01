@@ -2560,7 +2560,7 @@ el('add3Set').addEventListener('click',function(){addSet(3);});
 el('iR').addEventListener('keydown',function(e){if(e.key==='Enter')addSet(1);});
 el('iRIR').addEventListener('keydown',function(e){if(e.key==='Enter')addSet(1);});
 el('sPart').addEventListener('change',function(){
-  S.draft.part=el('sPart').value;persist();renderRefPlan(S.draft.part);renderPartPills(S.draft.part);
+  userPickedPart=true;S.draft.part=el('sPart').value;persist();renderRefPlan(S.draft.part);renderPartPills(S.draft.part);
 });
 ['sDate','sDur'].forEach(function(id){el(id).addEventListener('change',function(){
 S.draft.date=el('sDate').value;S.draft.dur=el('sDur').value;persist();});});
@@ -2575,7 +2575,7 @@ var part=el('sPart').value,src=null;
 for(var i=S.sessions.length-1;i>=0;i--){if(S.sessions[i].part===part&&(S.sessions[i].sets||[]).length){src=S.sessions[i];break;}}
 if(!src){toast('暂无同部位历史记录','bad');return;}
 var bak=S.draft.sets.slice();
-S.draft.sets=src.sets.map(function(t){return{id:uid(),ex:t.ex,mus:t.mus,w:t.w,r:t.r,rir:t.rir===null?1:t.rir};});
+S.draft.sets=src.sets.map(function(t){return{id:uid(),ex:t.ex,mus:t.mus,w:t.w,r:t.r,rir:(t.rir===undefined?null:t.rir)};});
 S.draft.date=today();persist();renderLog();
 toast('已载入上次 '+src.date+' '+part+'日记录 ('+src.sets.length+' 组)','ok',
 bak.length?{undo:function(){S.draft.sets=bak;persist();renderLog();}}:null);});
@@ -2591,11 +2591,12 @@ el('selAll').addEventListener('click',function(){S.hSel=filtered().map(function(
 el('selNone').addEventListener('click',function(){S.hSel=[];renderHist();});
 el('bulkDel').addEventListener('click',function(){
 if(!S.hSel.length){toast('请先勾选记录','bad');return;}
+if(!S.deleted)S.deleted={sessions:{},measures:{},foodItems:{}};
 var removed=[];S.sessions=S.sessions.filter(function(s){
-if(S.hSel.indexOf(s.id)>=0){removed.push(s);return false;}return true;});
+if(S.hSel.indexOf(s.id)>=0){removed.push(s);if(s.id)S.deleted.sessions[s.id]=Date.now();return false;}return true;});
 S.hSel=[];persist();renderAll();
 toast('已删除 '+removed.length+' 次记录','bad',{undo:function(){
-removed.forEach(function(s){S.sessions.push(s);});
+removed.forEach(function(s){if(s.id&&S.deleted&&S.deleted.sessions)delete S.deleted.sessions[s.id];S.sessions.push(s);});
 S.sessions.sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:0;});persist();renderAll();}});});
 
 el('scrim').addEventListener('click',closeDrawer);
@@ -2667,10 +2668,14 @@ toast('已清零今日营养','bad',{undo:function(){S.food[d]=bak;persist();ren
 el('bSave').addEventListener('click',function(){
 var p=S.profile,map={pH:'h',pW:'w',pBF:'bf',pA:'age',pSH:'sh',pWA:'wa',pCH:'ch',pAR:'ar',pTH:'th',pFQ:'freq',pWP:'wheyPct'};
 Object.keys(map).forEach(function(k){var v=n(el(k).value);if(v>0)p[map[k]]=v;});
+S.profileUpdatedAt=Date.now();
 persist();renderAll();toast('身体档案与目标已更新','ok');});
 el('mAdd').addEventListener('click',function(){
-var p=S.profile;
-S.measures.push({date:today(),w:p.w,bf:p.bf,sh:p.sh,wa:p.wa,ar:p.ar,ch:p.ch,th:p.th});
+var p=S.profile, dt=today(), now=Date.now();
+if(S.deleted&&S.deleted.measures)delete S.deleted.measures[dt];
+S.measures=S.measures.filter(function(x){return x.date!==dt;});
+S.measures.push({date:dt,w:p.w,bf:p.bf,sh:p.sh,wa:p.wa,ar:p.ar,ch:p.ch,th:p.th,updatedAt:now});
+S.measures.sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:0;});
 persist();renderBody();toast('已记录今日围度','ok');});
 
 el('cloudChip').addEventListener('click',function(){
@@ -2724,6 +2729,11 @@ if(h0.indexOf('cloud=')===0){
 }
 document.addEventListener('visibilitychange',function(){
   if(document.visibilityState==='visible'){
+    if((!S.draft.sets||!S.draft.sets.length)&&S.draft.date!==today()){
+      var last=latest(), recPart=last?(NEXT_PART[last.part]||'胸'):'胸';
+      S.draft.date=today();S.draft.dur='';if(!userPickedPart)S.draft.part=recPart;
+      renderLog();
+    }
     var cc=loadCloudCfg();
     if(cc.token&&cc.id)cloudPull(true);
   }
