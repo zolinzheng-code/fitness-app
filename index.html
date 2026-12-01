@@ -78,9 +78,9 @@ padding:5px 10px;border-radius:99px;border:1px solid var(--steel-600);background
     gap:8px;align-items:center;pointer-events:none}
   .bnav-pill{flex:1;display:flex;align-items:center;justify-content:space-around;
     background:rgba(22,28,40,.95);backdrop-filter:blur(16px);border:1px solid var(--steel-600);
-    border-radius:99px;padding:5px 6px;box-shadow:var(--sh-2);pointer-events:auto}
-  .bnav-pill button{background:transparent;border:0;color:var(--ink-3);cursor:pointer;
-    display:flex;flex-direction:column;align-items:center;gap:2px;padding:5px 8px;border-radius:99px;font:700 10.5px/1 inherit;transition:.15s}
+    border-radius:99px;padding:4px 4px;box-shadow:var(--sh-2);pointer-events:auto;min-width:0}
+  .bnav-pill button{background:transparent;border:0;color:var(--ink-3);cursor:pointer;flex:1;min-width:0;
+    display:flex;flex-direction:column;align-items:center;gap:2px;padding:5px 3px;border-radius:99px;font:700 10px/1 inherit;white-space:nowrap;transition:.15s}
   .bnav-pill button svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
   .bnav-pill button.on{background:var(--steel-700);color:var(--green)}
   .bnav-fab{width:54px;height:54px;flex:0 0 auto;border-radius:99px;border:0;cursor:pointer;
@@ -177,14 +177,24 @@ background:var(--steel-750);border:1px solid var(--steel-600);color:var(--ink-2)
 .feel-tier.t4 .feel-btn.on{background:rgba(255,71,87,.18);border-color:var(--red);box-shadow:0 0 0 1px var(--red)}
 
 /* Read-Only Prescription Reference Card */
-.ref-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:7px}
-.ref-item{background:var(--steel-750);border:1px solid var(--steel-600);border-radius:var(--r-sm);padding:8px 10px;cursor:pointer;transition:.15s;display:flex;align-items:center;justify-content:space-between;gap:6px}
-.ref-item:hover{border-color:var(--cyan);background:var(--steel-700)}
+.ref-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:7px}
+.ref-item{background:var(--steel-750);border:1px solid var(--steel-600);border-radius:var(--r-sm);padding:9px 10px;cursor:pointer;transition:.15s;display:flex;flex-direction:column;gap:4px}
+.ref-item:hover,.ref-item.sel{border-color:var(--cyan);background:var(--steel-700)}
+.ref-item .ri-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
 .ref-item .ri-l b{font-size:13px;display:block;color:var(--ink)}
 .ref-item .ri-l span{font-size:11px;color:var(--ink-3)}
-.ref-item .ri-r{text-align:right;font-variant-numeric:tabular-nums}
+.ref-item .ri-r{text-align:right;font-variant-numeric:tabular-nums;flex:0 0 auto}
 .ref-item .ri-r b{font-size:12.5px;color:var(--lime);display:block}
 .ref-item .ri-r span{font-size:10.5px;color:var(--ink-2)}
+.ref-item .ri-why{font-size:10.5px;color:var(--ink-3);line-height:1.35;border-top:1px dashed var(--steel-600);padding-top:4px}
+.step-box{display:flex;align-items:stretch;gap:4px}
+.step-box input{flex:1;min-width:0;text-align:center}
+.step-btn{flex:0 0 32px;background:var(--steel-700);border:1px solid var(--steel-600);border-radius:var(--r-sm);color:var(--ink);font:800 15px/1 inherit;cursor:pointer;padding:0;display:grid;place-items:center}
+.step-btn:active{border-color:var(--cyan);color:var(--cyan)}
+.rest-bar{margin-top:9px;padding:8px 10px;border-radius:var(--r-sm);background:var(--steel-750);border:1px solid var(--cyan);display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.rest-bar.done{border-color:var(--green);background:rgba(61,220,132,.12)}
+.rest-bar b{font-size:12.5px;color:var(--cyan);font-variant-numeric:tabular-nums}
+.rest-bar.done b{color:var(--green)}
 
 /* Tables */
 .tw{overflow-x:auto;border:1px solid var(--steel-600);border-radius:var(--r-md);background:var(--steel-900)}
