@@ -2484,7 +2484,11 @@ var dl=el('exList');clear(dl);
 Object.keys(EXMAP).forEach(function(k){var o=document.createElement('option');o.value=k;dl.appendChild(o);});
 var fdl=el('foodDataList');if(fdl){clear(fdl);Object.keys(FOOD_DB).forEach(function(k){var o=document.createElement('option');o.value=k;fdl.appendChild(o);});}
 var last=latest(), recPart=last?(NEXT_PART[last.part]||'胸'):'胸';
-if(!S.draft.sets||!S.draft.sets.length)S.draft.part=recPart;
+if(!S.draft.sets||!S.draft.sets.length){
+  S.draft.date=today();
+  S.draft.dur='';
+  if(!userPickedPart)S.draft.part=recPart;
+}
 el('sDate').value=S.draft.date||today();el('nDate').value=today();
 el('iRIR').value='1';}
 
@@ -2515,9 +2519,17 @@ if(el('exQuickSel')){
   el('exQuickSel').addEventListener('change',function(){
     var opt=this.options[this.selectedIndex];
     if(!opt||!opt.value)return;
-    selectExOption(opt.dataset.ex,opt.dataset.mus,n(opt.dataset.w),n(opt.dataset.r),n(opt.dataset.rir));
+    var rirV=(opt.dataset.rir===''||opt.dataset.rir===undefined)?null:n(opt.dataset.rir);
+    selectExOption(opt.dataset.ex,opt.dataset.mus,n(opt.dataset.w),n(opt.dataset.r),rirV);
+    renderRefPlan(el('sPart').value);
   });
 }
+if(el('wMinus'))el('wMinus').addEventListener('click',function(){stepW(-1);});
+if(el('wPlus'))el('wPlus').addEventListener('click',function(){stepW(1);});
+if(el('rMinus'))el('rMinus').addEventListener('click',function(){stepR(-1);});
+if(el('rPlus'))el('rPlus').addEventListener('click',function(){stepR(1);});
+if(el('restAdd30'))el('restAdd30').addEventListener('click',function(){addRest(30);});
+if(el('restStop'))el('restStop').addEventListener('click',stopRest);
 if(el('exCustomDel')){
   el('exCustomDel').addEventListener('click',function(){
     var sel=el('exQuickSel');if(!sel)return;
