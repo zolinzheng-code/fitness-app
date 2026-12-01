@@ -372,9 +372,9 @@ box-shadow:var(--sh-2);transform:translateX(102%);transition:transform .25s ease
         <div><label>目标肌群</label><select id="iMus"></select></div>
       </div>
       <div class="sym3">
-        <div><label id="iWLab">重量 kg</label><input type="number" id="iW" inputmode="decimal" step="0.5" placeholder="0"></div>
-        <div><label>完成次数</label><input type="number" id="iR" inputmode="numeric" placeholder="10"></div>
-        <div class="span2-sm"><label>RIR (余力次数)</label><input type="number" id="iRIR" inputmode="numeric" placeholder="1"></div>
+        <div><label id="iWLab">重量 kg</label><div class="step-box"><button type="button" class="step-btn" id="wMinus">−</button><input type="number" id="iW" inputmode="decimal" step="0.5" placeholder="0"><button type="button" class="step-btn" id="wPlus">+</button></div></div>
+        <div><label>完成次数</label><div class="step-box"><button type="button" class="step-btn" id="rMinus">−</button><input type="number" id="iR" inputmode="numeric" placeholder="10"><button type="button" class="step-btn" id="rPlus">+</button></div></div>
+        <div class="span2-sm"><label>RIR (余力次数，可留空)</label><input type="number" id="iRIR" inputmode="numeric" placeholder="留空=未记"></div>
       </div>
       <div class="row" style="margin-top:10px;align-items:center;justify-content:space-between">
         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
@@ -383,7 +383,8 @@ box-shadow:var(--sh-2);transform:translateX(102%);transition:transform .25s ease
             <button type="button" class="pillbtn" data-v="0">0 力竭</button>
             <button type="button" class="pillbtn on" data-v="1">1 留1次</button>
             <button type="button" class="pillbtn" data-v="2">2 留2次</button>
-            <button type="button" class="pillbtn" data-v="3">3 余力多</button>
+            <button type="button" class="pillbtn" data-v="3">3+ 余力多</button>
+            <button type="button" class="pillbtn" data-v="">未记</button>
           </div>
         </div>
         <div style="display:flex;gap:8px">
@@ -392,6 +393,13 @@ box-shadow:var(--sh-2);transform:translateX(102%);transition:transform .25s ease
         </div>
       </div>
       <div class="hint" id="convHint" style="margin-top:6px"></div>
+      <div class="rest-bar hide" id="restBar">
+        <b id="restTxt">⏱ 组间休息 01:30</b>
+        <div style="display:flex;gap:6px">
+          <button type="button" class="btn ghost xs" id="restAdd30">+30秒</button>
+          <button type="button" class="btn ghost xs" id="restStop">跳过</button>
+        </div>
+      </div>
     </div>
 
     <div class="card" id="draftCard" style="margin-top:12px">
@@ -737,43 +745,47 @@ var BENCH0={'平板杠铃卧推':93.3,'上斜哑铃卧推':62.4,'上斜哑铃卧
 '坐姿哑铃侧平举':11.5,'绳索三头下压':19.8,'坐姿哑铃弯举':11.2,'坐姿二头弯举':11.2,'自由杠铃深蹲':120,'哈克深蹲':146.7,
 '哑铃RDL':78.4,'杠铃RDL':85,'器械反向飞鸟':48,'绳索面拉':20.8,'引体向上':88,'负重引体':88};
 
-/* Standard 4-Split Presets (matching 02-训练处方.md) */
-var PRESETS={
+/* Audited 4-Split Smart Templates & Presets */
+var PLAN_TPL={
   '胸':[
-    ['上斜史密斯杠铃卧推','胸',65,10,1,4],
-    ['平板杠铃卧推','胸',75,8,1,3],
-    ['低位绳索夹胸','胸',7.5,13,1,3],
-    ['绳索三头下压','三头',12.5,13,1,2],
-    ['绳索过头臂屈伸','三头',5,12,1,2],
-    ['坐姿哑铃侧平举','肩中束',8,12,1,3],
-    ['反向山羊挺','腹/核心',0,15,1,3]
-  ],
-  '腿':[
-    ['自由杠铃深蹲','股四',90,8,1,4],
-    ['哑铃RDL','腘绳/臀',28,12,1,4],
-    ['哈克深蹲','股四',105,10,1,3],
-    ['腿弯举','腘绳/臀',35,12,1,3],
-    ['站姿提踵','小腿',12,15,1,3],
-    ['悬垂举腿','腹/核心',0,12,1,3]
-  ],
-  '肩':[
-    ['史密斯推举','肩前束',55,8,1,4],
-    ['坐姿哑铃侧平举','肩中束',8,12,1,4],
-    ['器械反向飞鸟','肩后束',32,13,1,4],
-    ['斜站姿哑铃侧平举','肩中束',5,15,1,3],
-    ['坐姿哑铃弯举','二头',8,12,1,3],
-    ['绳索三头下压','三头',13.5,13,1,3]
+    {ex:'上斜史密斯杠铃卧推',mus:'胸',aliases:[],baseW:60,repLo:8,repHi:10,sets:4,rir:1,step:2.5,rest:'2.5–3分',restSec:165,tip:'第1顺位满血推·沉肩收胛'},
+    {ex:'平板杠铃卧推',mus:'胸',aliases:[],baseW:70,repLo:6,repHi:8,sets:3,rir:1,step:2.5,rest:'3分',restSec:180,tip:'力量锚点·留1次余力不硬顶'},
+    {ex:'低位绳索夹胸',mus:'胸',aliases:['绳索夹胸'],baseW:7.5,repLo:12,repHi:15,sets:3,rir:1,step:2.5,rest:'75–90秒',restSec:90,tip:'由下向上锁骨前挤压1秒'},
+    {ex:'绳索三头下压',mus:'三头',aliases:[],baseW:12.5,repLo:12,repHi:15,sets:2,rir:1,step:2,rest:'75–90秒',restSec:90,tip:'大臂贴躯干·只跟胸日比'},
+    {ex:'绳索过头臂屈伸',mus:'三头',aliases:['过顶臂屈伸'],baseW:6.8,repLo:10,repHi:14,sets:2,rir:1,step:2,rest:'75–90秒',restSec:90,tip:'专攻三头长头撑臂围'},
+    {ex:'坐姿哑铃侧平举',mus:'肩中束',aliases:['站姿哑铃侧平举','哑铃侧平举'],baseW:8,repLo:12,repHi:15,sets:3,rir:1,step:2,rest:'60–90秒',restSec:75,tip:'中束补量·固定重不递减'},
+    {ex:'悬垂举腿',mus:'腹/核心',aliases:['反向卷腹'],baseW:0,repLo:12,repHi:15,sets:3,rir:1,step:0,rest:'60秒',restSec:60,tip:'骨盆后倾卷腹·不伤下背'}
   ],
   '背':[
-    ['引体向上','背',0,8,1,3],
-    ['坐姿绳索对握划船','背',43,11,1,3],
-    ['高位下拉','背',55,10,1,2],
-    ['器械反向飞鸟','肩后束',32,13,1,3],
-    ['绳索面拉','肩后束',12.5,16,1,2],
-    ['坐姿二头弯举','二头',8,11,1,2],
-    ['反向卷腹','腹/核心',0,16,1,2]
+    {ex:'引体向上',mus:'背',aliases:['自重引体','负重引体'],baseW:0,repLo:8,repHi:12,sets:3,rir:1,step:2.5,rest:'2.5–3分',restSec:165,tip:'留1次余力·满3×12再挂配重'},
+    {ex:'坐姿绳索对握划船',mus:'背',aliases:['坐姿对握划船'],baseW:43,repLo:10,repHi:12,sets:3,rir:1,step:2.5,rest:'2–2.5分',restSec:135,tip:'挺胸沉肩·休够2分保后组次数'},
+    {ex:'高位下拉',mus:'背',aliases:[],baseW:55,repLo:10,repHi:12,sets:3,rir:1,step:2.5,rest:'2分',restSec:120,tip:'控制离心放回·不后仰借力'},
+    {ex:'器械反向飞鸟',mus:'肩后束',aliases:['反向飞鸟'],baseW:32,repLo:12,repHi:15,sets:3,rir:1,step:2.5,rest:'75–90秒',restSec:90,tip:'胸托卸载下背·用肘后外推'},
+    {ex:'绳索面拉',mus:'肩后束',aliases:['坐姿绳索面拉'],baseW:13.5,repLo:15,repHi:18,sets:2,rir:1,step:2,rest:'60–90秒',restSec:75,tip:'高肘外旋拉向额头护肩袖'},
+    {ex:'坐姿二头弯举',mus:'二头',aliases:['坐姿哑铃弯举','站姿二头弯举'],baseW:8,repLo:10,repHi:14,sets:2,rir:1,step:2,rest:'75秒',restSec:75,tip:'大臂固定不晃动'},
+    {ex:'反向卷腹',mus:'腹/核心',aliases:['悬垂举腿','绳索跪姿卷腹'],baseW:0,repLo:15,repHi:18,sets:2,rir:1,step:0,rest:'60秒',restSec:60,tip:'替代山羊挺·给腿日留足恢复'}
+  ],
+  '腿':[
+    {ex:'自由杠铃深蹲',mus:'股四',aliases:[],baseW:90,repLo:6,repHi:9,sets:4,rir:1,step:2.5,rest:'3分',restSec:180,tip:'休满3分钟·下背紧可改练哈克'},
+    {ex:'哑铃RDL',mus:'腘绳/臀',aliases:[],baseW:28,repLo:10,repHi:14,sets:4,rir:1,step:2,rest:'2–2.5分',restSec:135,tip:'徒手稳28kg·配握力带可升30kg'},
+    {ex:'哈克深蹲',mus:'股四',aliases:[],baseW:120,repLo:8,repHi:12,sets:3,rir:1,step:5,rest:'2.5分',restSec:150,tip:'靠背紧贴护腰·满3×12再+5kg'},
+    {ex:'腿弯举',mus:'腘绳/臀',aliases:['器械腿弯举'],baseW:48,repLo:10,repHi:14,sets:3,rir:1,step:2.5,rest:'90秒',restSec:90,tip:'55kg偏沉·定档48–50kg做稳'},
+    {ex:'站姿提踵',mus:'小腿',aliases:[],baseW:16,repLo:12,repHi:16,sets:3,rir:1,step:2,rest:'60秒',restSec:60,tip:'底部拉伸停1秒·顶峰停1秒'},
+    {ex:'悬垂举腿',mus:'腹/核心',aliases:['反向卷腹'],baseW:0,repLo:12,repHi:15,sets:3,rir:1,step:0,rest:'60秒',restSec:60,tip:'收尾练下腹'}
+  ],
+  '肩':[
+    {ex:'史密斯推举',mus:'肩前束',aliases:['坐姿史密斯推举'],baseW:55,repLo:8,repHi:10,sets:4,rir:1,step:2.5,rest:'2.5–3分',restSec:165,tip:'75–85°靠背·固定55kg推满10次'},
+    {ex:'坐姿哑铃侧平举',mus:'肩中束',aliases:['哑铃侧平举'],baseW:10,repLo:10,repHi:14,sets:4,rir:1,step:2,rest:'90秒',restSec:90,tip:'休够90秒·4组固定重不递减'},
+    {ex:'器械反向飞鸟',mus:'肩后束',aliases:['反向飞鸟'],baseW:39,repLo:12,repHi:15,sets:4,rir:1,step:2.5,rest:'90秒',restSec:90,tip:'上次已升39kg×12·稳推向15次'},
+    {ex:'斜站姿哑铃侧平举',mus:'肩中束',aliases:[],baseW:8,repLo:12,repHi:15,sets:2,rir:1,step:2,rest:'60–75秒',restSec:75,tip:'拉长位补2组即可·精简容量'},
+    {ex:'绳索三头下压',mus:'三头',aliases:[],baseW:15.8,repLo:10,repHi:14,sets:3,rir:1,step:2,rest:'75–90秒',restSec:90,tip:'只跟肩日比·不与胸日混淆'},
+    {ex:'坐姿哑铃弯举',mus:'二头',aliases:['坐姿二头弯举','坐姿绳索弯举'],baseW:8,repLo:10,repHi:14,sets:3,rir:1,step:2,rest:'75–90秒',restSec:90,tip:'若用绳索弯举按13.5–15.8kg记'}
   ]
 };
+var PRESETS={};
+Object.keys(PLAN_TPL).forEach(function(pt){
+  PRESETS[pt]=PLAN_TPL[pt].map(function(t){return [t.ex,t.mus,t.baseW,t.repLo,t.rir,t.sets];});
+});
 
 var RX={
 '上斜史密斯杠铃卧推':[8,12,2.5],'上斜哑铃卧推30°':[8,12,2],'上斜哑铃卧推':[8,12,2],'上斜杠铃卧推':[8,12,2.5],
@@ -929,17 +941,19 @@ S('2026-11-14','背',87,'A级 有效率88% 零废组。后束反向飞鸟32kg、
 ];}
 
 function defState(){return{
-v:2,
+v:3,
 updatedAt:Date.now(),
-profile:{h:161,w:66.4,bf:19.5,age:32,sh:118,wa:76,ch:95,ar:34,th:55,freq:5.6,wheyPct:80},
+profileUpdatedAt:0,
+profile:{h:161,w:65.7,bf:24.3,age:32,sh:118,wa:76,ch:95,ar:34,th:55,freq:5.6,wheyPct:80},
 aiAdvice:{
-  date:'2026-11-14',
-  title:'🤖 AI 动态教练批注 · 下次顺延「腿日（后链补强）」',
-  text:'11-13 胸日 (S级) 与 11-14 背日 (A级) 连续实现零废组！按『胸→腿→肩→背→休』循环，下次为【腿日】：已砍除旧版 18 段疲劳递减与三合组，保留 20 组高张力正式组（深蹲 90kg×8×4 + RDL 28kg/只×12×4）。请对照下方「📋 今日训练计划参考」自主录入今日实际完成组次。'
+  date:'2026-12-02',
+  title:'🤖 动态训练提示（自动随记录更新）',
+  text:'对照下方「今日训练计划参考」点选动作，系统已按最新实练记录自动算出建议重量与组间休息。'
 },
 customPresets:null,
 customEx:{'胸':[],'腿':[],'肩':[],'背':[]},
 customFoods:[],
+deleted:{sessions:{},measures:{},foodItems:{}},
 bench:Object.assign({},BENCH0),
 sessions:seed(),
 food:{'2026-11-10':{p:183,c:220,f:65,w:8,s:7,items:[]},'2026-11-13':{p:155,c:230,f:65,w:10,s:7,items:[]},
@@ -947,14 +961,14 @@ food:{'2026-11-10':{p:183,c:220,f:65,w:8,s:7,items:[]},'2026-11-13':{p:155,c:230
 measures:[
 {date:'2026-10-17',w:64.5,bf:24.2,sh:118,wa:76,ar:34,ch:95,th:55},
 {date:'2026-11-10',w:66.4,bf:24.4,sh:118,wa:76,ar:34,ch:95,th:55}],
-draft:{date:today(),part:'腿',dur:'',feel:'',note:'',sets:[]},
+draft:{date:today(),part:'胸',dur:'',feel:'',note:'',sets:[]},
 views:[{name:'胸日',part:'胸',sort:'date-desc',q:''},{name:'腿日',part:'腿',sort:'date-desc',q:''},{name:'肩日',part:'肩',sort:'date-desc',q:''},{name:'背日',part:'背',sort:'date-desc',q:''}],
 hSel:[],hidden:{}
 };}
 
 /* SECTION: storage & cloud sync */
 var CLOUDKEY='trainstand_cloud_cfg', CLOUDFILE='trainstand_cloud_v1.json';
-var S=loadState(), storageOK=true, cloudState='idle', pushTimer=null;
+var S=loadState(), storageOK=true, cloudState='idle', pushTimer=null, userPickedPart=false;
 function loadCloudCfg(){
   try{return JSON.parse(localStorage.getItem(CLOUDKEY)||'{}');}catch(e){return {};}
 }
@@ -982,6 +996,7 @@ try{
   localStorage.setItem(KEY,JSON.stringify(d));return d;}
  var o=JSON.parse(raw);
  d.updatedAt=o.updatedAt||Date.now();
+ d.profileUpdatedAt=o.profileUpdatedAt||0;
  d.profile=Object.assign(d.profile,o.profile||{});
  d.aiAdvice=o.aiAdvice||d.aiAdvice;
  d.customPresets=o.customPresets||null;
@@ -990,10 +1005,13 @@ try{
    (d.customEx[pt]||[]).forEach(function(it){if(it&&it.ex&&it.mus)EXMAP[it.ex]=it.mus;});
  });
  d.customFoods=o.customFoods||[];
+ d.deleted=Object.assign({sessions:{},measures:{},foodItems:{}},o.deleted||{});
+ d.deleted.sessions=d.deleted.sessions||{};d.deleted.measures=d.deleted.measures||{};d.deleted.foodItems=d.deleted.foodItems||{};
  d.bench=Object.assign(d.bench,o.bench||{});
  d.sessions=(o.sessions||d.sessions);
  d.food=o.food||d.food;d.measures=o.measures||d.measures;
- d.draft=Object.assign({date:today(),part:'腿',dur:'',feel:'',note:'',sets:[]},o.draft||{});
+ d.draft=Object.assign({date:today(),part:'胸',dur:'',feel:'',note:'',sets:[]},o.draft||{});
+ if(!d.draft.sets||!d.draft.sets.length){d.draft.date=today();d.draft.dur='';}
  d.views=o.views||d.views;d.hidden=o.hidden||{};
  d.sessions.forEach(function(s){if(!s.id)s.id=uid();(s.sets||[]).forEach(function(t){if(!t.id)t.id=uid();});});
  return d;
