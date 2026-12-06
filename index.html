@@ -137,6 +137,11 @@ input[type=date]::-webkit-date-and-time-value{text-align:left;margin:0;padding:0
 select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23A3B1C6' stroke-width='2.5'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;padding-right:28px}
 input:focus,select:focus,textarea:focus{outline:none;border-color:var(--cyan);box-shadow:0 0 0 2px rgba(53,214,232,.18)}
 textarea{resize:vertical;min-height:70px;height:auto;max-height:none;font-size:13px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+textarea.training-note{font:inherit;font-size:16px}
+textarea.training-note::placeholder{color:var(--ink-2)}
+.cardio-card>summary{cursor:pointer;font-size:15px;font-weight:800}
+.cardio-card[open]>summary{margin-bottom:12px}
+#aHistory .id{white-space:pre-line;overflow-wrap:anywhere}
 .in-sm{width:64px!important;height:32px!important;min-height:32px!important;max-height:32px!important;padding:4px 6px!important;font-size:13.5px!important;text-align:center;font-variant-numeric:tabular-nums;display:inline-block!important}
 .btn{min-height:40px;padding:8px 14px;border:0;border-radius:var(--r-sm);cursor:pointer;
 font:800 13.5px/1 inherit;background:var(--grad-hot);color:#160b06;transition:.15s;display:inline-flex;align-items:center;justify-content:center;gap:5px}
@@ -240,7 +245,7 @@ td.num{font-variant-numeric:tabular-nums}
 .sb{flex:1 1 auto;min-width:0}
 .sb .l1{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
 .sb .l1 b{font-size:14px}
-.sb .l2{color:var(--ink-2);font-size:12px;margin-top:3px}
+.sb .l2{color:var(--ink-2);font-size:12px;margin-top:3px;overflow-wrap:anywhere}
 .sb .l3{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
 .mini{font:700 10.5px/1 inherit;padding:3px 6px;border-radius:4px;background:var(--steel-700);color:var(--ink-2)}
 
@@ -309,7 +314,7 @@ box-shadow:var(--sh-2);transform:translateX(102%);transition:transform .25s ease
         <div class="span2-sm"><label>时长（分钟）</label><input type="number" id="sDur" inputmode="numeric" placeholder="65"></div>
       </div>
 
-      <!-- 4 Tiers × 2 Sub-levels Feeling Selector (Replaces Note Box) -->
+      <!-- 4 Tiers × 2 Sub-levels Feeling Selector -->
       <div style="margin-top:12px">
         <label>⚡ 今日训练体感档位（轻松 → 适中 → 困难 → 力竭，每层2档，供 AI 判断下次处方进阶）：</label>
         <div class="feel-wrap" id="feelGrid">
@@ -343,7 +348,36 @@ box-shadow:var(--sh-2);transform:translateX(102%);transition:transform .25s ease
           </div>
         </div>
       </div>
+      <div style="margin-top:12px">
+        <label for="sFeedback">训练感受（选填）</label>
+        <textarea class="training-note" id="sFeedback" rows="2" placeholder="例如：练前没吃饭，深蹲第三组开始吃力"></textarea>
+      </div>
     </div>
+
+    <details class="card cardio-card" id="cardioCard" style="margin-top:12px">
+      <summary>有氧记录</summary>
+      <form id="aForm">
+        <input type="hidden" id="aId">
+        <div class="sym3">
+          <div><label for="aDate">有氧日期</label><input id="aDate" type="date" required></div>
+          <div><label for="aTime">开始时间（选填）</label><input id="aTime" type="time"></div>
+          <div class="span2-sm"><label for="aMinutes">时长（分钟）</label><input id="aMinutes" type="number" inputmode="numeric" min="1" max="1440" required></div>
+        </div>
+        <div class="sym2" style="margin-top:8px">
+          <div><label for="aActivity">有氧项目</label><input id="aActivity" value="爬坡步行" required></div>
+          <div><label for="aEffort">体感强度（选填）</label><select id="aEffort"><option value="">未选</option><option>轻松</option><option>适中</option><option>吃力</option></select></div>
+        </div>
+        <div style="margin-top:8px">
+          <label for="aNote">有氧感受（选填）</label>
+          <textarea class="training-note" id="aNote" rows="2" placeholder="例如：腿有点沉，降了一档坡度"></textarea>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <button class="btn cool sm" id="aSave" type="submit">保存有氧</button>
+          <button class="btn ghost sm hide" id="aCancel" type="button">取消编辑</button>
+        </div>
+      </form>
+      <div id="aHistory" aria-live="polite" style="margin-top:10px"></div>
+    </details>
 
     <!-- Read-Only Prescription Reference Card (No need to edit, purely for reference) -->
     <div class="card" style="margin-top:12px">
@@ -956,6 +990,7 @@ customFoods:[],
 deleted:{sessions:{},measures:{},foodItems:{}},
 bench:Object.assign({},BENCH0),
 sessions:seed(),
+cardio:[],
 food:{'2026-11-10':{p:183,c:220,f:65,w:8,s:7,items:[]},'2026-11-13':{p:155,c:230,f:65,w:10,s:7,items:[]},
 '2026-11-14':{p:63.6,c:25,f:8,w:4,s:7,items:[]}},
 measures:[
@@ -968,6 +1003,7 @@ hSel:[],hidden:{}
 
 /* SECTION: storage & cloud sync */
 var CLOUDKEY='trainstand_cloud_cfg', CLOUDFILE='trainstand_cloud_v1.json';
+var CARDIO_WRITER_KEY='trainstand_cardio_writer_v1', CARDIO_FILE_PREFIX='trainstand_cardio_v1_';
 var S=loadState(), storageOK=true, cloudState='idle', pushTimer=null, userPickedPart=false;
 function loadCloudCfg(){
   try{return JSON.parse(localStorage.getItem(CLOUDKEY)||'{}');}catch(e){return {};}
@@ -1009,21 +1045,24 @@ try{
  d.deleted.sessions=d.deleted.sessions||{};d.deleted.measures=d.deleted.measures||{};d.deleted.foodItems=d.deleted.foodItems||{};
  d.bench=Object.assign(d.bench,o.bench||{});
  d.sessions=(o.sessions||d.sessions);
+ if(Array.isArray(o.cardio))d.cardio=o.cardio;
  d.food=o.food||d.food;d.measures=o.measures||d.measures;
  d.draft=Object.assign({date:today(),part:'胸',dur:'',feel:'',note:'',sets:[]},o.draft||{});
- if(!d.draft.sets||!d.draft.sets.length){d.draft.date=today();d.draft.dur='';}
+ if((!d.draft.sets||!d.draft.sets.length)&&!d.draft.feedback){d.draft.date=today();d.draft.dur='';}
  d.views=o.views||d.views;d.hidden=o.hidden||{};
  d.sessions.forEach(function(s){if(!s.id)s.id=uid();(s.sets||[]).forEach(function(t){if(!t.id)t.id=uid();});});
  return d;
 }catch(e){storageOK=false;return d;}}
 
-function persist(skipCloud){
-S.updatedAt=Date.now();
+function persist(skipCloud, draftOnly){
+if(!draftOnly)S.updatedAt=Date.now();
 try{
  localStorage.setItem(KEY,JSON.stringify(S));
- var ks=[];for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k&&k.indexOf(BAKPRE)===0)ks.push(k);}
- ks.sort();while(ks.length>=6){localStorage.removeItem(ks.shift());}
- localStorage.setItem(BAKPRE+Date.now(),JSON.stringify(S));
+ if(!draftOnly){
+  var ks=[];for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k&&k.indexOf(BAKPRE)===0)ks.push(k);}
+  ks.sort();while(ks.length>=6){localStorage.removeItem(ks.shift());}
+  localStorage.setItem(BAKPRE+Date.now(),JSON.stringify(S));
+ }
  storageOK=true;
 }catch(e){storageOK=false;toast('保存失败：浏览器存储不可用','bad');}
 renderStore();
@@ -1062,8 +1101,51 @@ function renderCloudStatus(){
 function parseRemotePayload(cc,res){
   if(cc.provider==='jsonbin')return res.record||res;
   var files=res.files||{};
-  var fobj=files[CLOUDFILE]||files[Object.keys(files)[0]];
-  return (fobj&&fobj.content)?JSON.parse(fobj.content):null;
+  var names=Object.keys(files);
+  var fobj=files[CLOUDFILE]||files[names.find(function(name){return name.indexOf(CARDIO_FILE_PREFIX)!==0;})];
+  if(!fobj||!fobj.content||fobj.truncated)return null;
+  var remote=JSON.parse(fobj.content);
+  names.forEach(function(name){
+    if(name.indexOf(CARDIO_FILE_PREFIX)===0)remote.cardio=mergeCardio(remote.cardio,readCardioFile(files[name]));
+  });
+  return remote;
+}
+
+function cardioWriter(){
+  var id=localStorage.getItem(CARDIO_WRITER_KEY);
+  if(!id){id=uid();localStorage.setItem(CARDIO_WRITER_KEY,id);}
+  return id;
+}
+
+function readCardioFile(file){
+  if(file.truncated||!file.content)throw new Error('云端有氧文件不完整');
+  var rows=JSON.parse(file.content);
+  if(!Array.isArray(rows))throw new Error('云端有氧格式无效');
+  return rows;
+}
+
+function mergeCardio(local,remote){
+  var records=new Map();
+  (local||[]).concat(remote||[]).forEach(function(a){
+    if(!a||!a.id)return;
+    var prev=records.get(a.id);
+    var time=n(a.updatedAt)-n(prev&&prev.updatedAt);
+    if(!prev||time>0||(time===0&&(Number(!!a.deleted)>Number(!!prev.deleted)||
+        (!!a.deleted===!!prev.deleted&&(a.writer||'')>(prev.writer||'')))))records.set(a.id,a);
+  });
+  return Array.from(records.values()).sort(function(a,b){return a.id<b.id?-1:a.id>b.id?1:0;});
+}
+
+function gistFiles(state,existing){
+  var main=Object.assign({},state);delete main.cardio;
+  var files={};files[CLOUDFILE]={content:JSON.stringify(main,null,2)};
+  if(!state.cardio.length)return files;
+  var writer=cardioWriter(), name=CARDIO_FILE_PREFIX+writer+'.json';
+  var before=existing&&existing[name]?readCardioFile(existing[name]):[];
+  var own=existing?state.cardio.filter(function(a){return a.writer===writer;}):state.cardio;
+  var merged=mergeCardio(before,own);
+  if(JSON.stringify(merged)!==JSON.stringify(before))files[name]={content:JSON.stringify(merged)};
+  return files;
 }
 
 function mergeDictTs(a,b){
@@ -1079,6 +1161,8 @@ function mergeDictTs(a,b){
 function mergeRemote(remote){
   if(!remote||typeof remote!=='object')return false;
   var changed=false;
+  var cardio=mergeCardio(S.cardio,remote.cardio);
+  if(JSON.stringify(cardio)!==JSON.stringify(S.cardio)){S.cardio=cardio;changed=true;}
   var ld=S.deleted||{sessions:{},measures:{},foodItems:{}}, rd=remote.deleted||{};
   S.deleted={
     sessions:mergeDictTs(ld.sessions,rd.sessions),
@@ -1176,26 +1260,39 @@ function mergeRemote(remote){
   return changed;
 }
 
+var cloudPushRunning=false, cloudPushAgain=false;
 function cloudPush(silent){
+  if(cloudPushRunning){cloudPushAgain=true;return;}
   var cc=loadCloudCfg();
   if(!cc.token||!cc.id){if(!silent)toast('请先填写 Token 并连接云端','bad');return;}
+  cloudPushRunning=true;
+  var push=function(){return pushCloudRecords(cc,silent);};
+  var job=navigator.locks?navigator.locks.request('trainstand-cloud-push',push):push();
+  job.finally(function(){
+    cloudPushRunning=false;
+    if(cloudPushAgain){cloudPushAgain=false;cloudPush(true);}
+  });
+}
+
+function pushCloudRecords(cc,silent){
   cloudState='syncing';renderCloudStatus();
   var getUrl=cc.provider==='jsonbin'?('https://api.jsonbin.io/v3/b/'+cc.id+'/latest'):('https://api.github.com/gists/'+cc.id);
   var getH={};
   if(cc.provider==='jsonbin')getH['X-Master-Key']=cc.token;
   else{getH['Authorization']='token '+cc.token;getH['Accept']='application/vnd.github+json';}
-  fetch(getUrl,{headers:getH,cache:'no-store'}).then(function(r){
+  return fetch(getUrl,{headers:getH,cache:'no-store'}).then(function(r){
     if(!r.ok)throw new Error('读取远端失败 HTTP '+r.status);
     return r.json();
   }).then(function(res){
     var remote=parseRemotePayload(cc,res);
-    if(remote&&(remote.sessions||remote.profile)){mergeRemote(remote);persist(true);}
+    if(!remote||(!remote.sessions&&!remote.profile))throw new Error('云端无有效数据');
+    mergeRemote(remote);persist(true);
     var url=cc.provider==='jsonbin'?('https://api.jsonbin.io/v3/b/'+cc.id):('https://api.github.com/gists/'+cc.id);
     var method=cc.provider==='jsonbin'?'PUT':'PATCH';
     var headers={'Content-Type':'application/json'};
     if(cc.provider==='jsonbin')headers['X-Master-Key']=cc.token;
     else{headers['Authorization']='token '+cc.token;headers['Accept']='application/vnd.github+json';}
-    var body=cc.provider==='jsonbin'?JSON.stringify(S):JSON.stringify({files:{'trainstand_cloud_v1.json':{content:JSON.stringify(S,null,2)}}});
+    var body=cc.provider==='jsonbin'?JSON.stringify(S):JSON.stringify({files:gistFiles(S,res.files||{})});
     return fetch(url,{method:method,headers:headers,body:body});
   }).then(function(r){
     if(!r.ok)throw new Error('HTTP '+r.status);
@@ -1257,7 +1354,7 @@ function cloudInit(){
   var body=prov==='jsonbin'?JSON.stringify(S):JSON.stringify({
     description:'训练台 · 手机与AI实时同步数据库',
     public:false,
-    files:{'trainstand_cloud_v1.json':{content:JSON.stringify(S,null,2)}}
+    files:gistFiles(S)
   });
   fetch(url,{method:'POST',headers:headers,body:body}).then(function(r){
     if(!r.ok)throw new Error('HTTP '+r.status);
@@ -1548,6 +1645,60 @@ c.classList.add(S.sessions.length?'ok':'warn');
 t.textContent='已存 '+S.sessions.length+' 练 · 最新 '+(last?(last.date.slice(5)+' '+last.part):'—');}
 
 /* SECTION: log, read-only prescription reference & selectable exercise tabs */
+function resetCardioForm(date){
+  el('aForm').reset();
+  el('aId').value='';
+  el('aDate').value=date;
+  el('aSave').textContent='保存有氧';
+  el('aCancel').classList.add('hide');
+}
+
+function renderCardio(){
+  var host=el('aHistory'), date=el('aDate').value;
+  clear(host);
+  var rows=S.cardio.filter(function(a){return a&&!a.deleted&&a.date===date;});
+  if(!rows.length){
+    var empty=document.createElement('div');empty.className='hint';empty.textContent='所选日期暂无有氧记录';
+    host.appendChild(empty);
+    return;
+  }
+  rows.forEach(function(a){
+    var detail=[a.time,a.effort,a.note].filter(Boolean).join(' · ');
+    var row=item(host,a.activity,detail,a.minutes+' 分钟','cy');
+    var actions=document.createElement('div');actions.className='row';actions.style.marginTop='6px';
+    var edit=document.createElement('button');edit.type='button';edit.className='btn ghost xs';edit.textContent='编辑';
+    edit.addEventListener('click',function(){
+      el('aId').value=a.id;el('aDate').value=a.date;el('aTime').value=a.time||'';
+      el('aActivity').value=a.activity;el('aMinutes').value=a.minutes;el('aEffort').value=a.effort||'';
+      el('aNote').value=a.note||'';el('aSave').textContent='保存修改';el('aCancel').classList.remove('hide');
+      el('aActivity').focus();
+    });
+    var remove=document.createElement('button');remove.type='button';remove.className='btn ghost xs';remove.textContent='删除';
+    remove.addEventListener('click',function(){
+      writeCardio({id:a.id,deleted:true});
+      if(el('aId').value===a.id)resetCardioForm(date);
+      toast('已删除有氧记录','',{undo:function(){writeCardio(a);}});
+    });
+    actions.appendChild(edit);actions.appendChild(remove);row.appendChild(actions);
+  });
+}
+
+function saveCardio(event){
+  event.preventDefault();
+  var activity=el('aActivity').value.trim();
+  if(!activity){toast('请填写有氧项目','bad');el('aActivity').focus();return;}
+  var id=el('aId').value, date=el('aDate').value;
+  var record={id:id||uid(),date:date,time:el('aTime').value,activity:activity,minutes:el('aMinutes').valueAsNumber,
+    effort:el('aEffort').value,note:el('aNote').value.trim()};
+  writeCardio(record);resetCardioForm(date);toast('有氧已保存','ok');
+}
+
+function writeCardio(record){
+  var prev=S.cardio.find(function(a){return a&&a.id===record.id;});
+  var change=Object.assign({},record,{writer:cardioWriter(),updatedAt:Math.max(Date.now(),n(prev&&prev.updatedAt)+1)});
+  S.cardio=mergeCardio(S.cardio,[change]);persist();renderCardio();
+}
+
 function activePreset(part){
   if(S.customPresets && S.customPresets[part] && S.customPresets[part].length)return S.customPresets[part];
   var sp=smartPlan(part);
@@ -1738,6 +1889,7 @@ function renderFeelUI(){
 }
 
 function renderLog(){
+renderCardio();
 var last=latest(), recPart=last?(NEXT_PART[last.part]||'胸'):'胸';
 var adv=S.aiAdvice||{};
 var advStale=last&&(!adv.date||adv.date<last.date);
@@ -1756,6 +1908,7 @@ el('cycleHint').textContent=restRecommend?('上次'+last.date.slice(5)+'肩 → 
 el('sDate').value=S.draft.date||today();
 el('sPart').value=S.draft.part||recPart;
 el('sDur').value=S.draft.dur||'';
+if(el('sFeedback').value!==(S.draft.feedback||''))el('sFeedback').value=S.draft.feedback||'';
 renderFeelUI();
 renderRefPlan(el('sPart').value);
 renderPartPills(el('sPart').value);
@@ -1846,6 +1999,7 @@ function saveSession(jump){
 if(!S.draft.sets.length){toast('还没有组次可保存','bad');return;}
 var targetDate=S.draft.date||today(), savedPart=S.draft.part;
 var feelStr=S.draft.feel||S.draft.note||'';
+var feedback=(S.draft.feedback||'').trim();
 var exist=null;
 for(var i=S.sessions.length-1;i>=0;i--){
   if(S.sessions[i].date===targetDate&&S.sessions[i].part===savedPart){exist=S.sessions[i];break;}
@@ -1853,11 +2007,18 @@ for(var i=S.sessions.length-1;i>=0;i--){
 if(exist&&window.confirm(targetDate+' 已有「'+savedPart+'日」记录（'+exist.sets.length+'组），是否将本次 '+S.draft.sets.length+' 组合并进去？（取消则另存一堂）')){
   S.draft.sets.forEach(function(t){exist.sets.push(t);});
   if(n(S.draft.dur)>0)exist.dur=n(S.draft.dur);
-  if(feelStr){exist.feel=feelStr;exist.note=feelStr;}
+  if(feelStr){
+    if(exist.note===exist.feel)exist.note='';
+    exist.feel=feelStr;
+  }
+  if(feedback){
+    var priorNote=exist.note===exist.feel?'':(exist.note||'');
+    if(priorNote!==feedback)exist.note=priorNote?priorNote+'\n'+feedback:feedback;
+  }
   exist.updatedAt=Date.now();
 }else{
   S.sessions.push({id:uid(),date:targetDate,part:savedPart,dur:n(S.draft.dur)||null,
-  feel:feelStr,note:feelStr,updatedAt:Date.now(),sets:S.draft.sets.slice()});
+  feel:feelStr,note:feedback,updatedAt:Date.now(),sets:S.draft.sets.slice()});
 }
 S.sessions.sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:0;});
 userPickedPart=false;
@@ -1967,7 +2128,7 @@ var g=c.querySelector('.sg');g.classList.add('g-'+a.grade);g.firstElementChild.t
 c.querySelector('.l1 b').textContent=s.date+' · '+s.part+'日';
 var bd=c.querySelector('.l1 .badge');bd.textContent=fmt(a.rate,0)+'% 有效';
 bd.classList.add(a.rate>=85?'b-ok':a.rate>=70?'b-mid':'b-bad');
-c.querySelector('.l2').textContent=s.sets.length+' 组 · 低效 '+a.bad+(a.na?' · 未记RIR '+a.na:'')+' · '+(s.dur?s.dur+' 分钟':'—')+(s.note?(' · '+s.note):'');
+c.querySelector('.l2').textContent=s.sets.length+' 组 · 低效 '+a.bad+(a.na?' · 未记RIR '+a.na:'')+' · '+(s.dur?s.dur+' 分钟':'—')+(s.feel?(' · '+s.feel):'')+(s.note&&s.note!==s.feel?(' · '+s.note):'');
 var l3=c.querySelector('.l3');
 Object.keys(a.vm).forEach(function(k){var m=document.createElement('span');m.className='mini';
 m.textContent=k+' '+a.vm[k];l3.appendChild(m);});
@@ -2058,8 +2219,9 @@ var fC=document.createElement('div');fC.className='f1';
 var lC=document.createElement('label');lC.textContent='时长(分)';var iC=document.createElement('input');
 iC.type='number';iC.id='dwDur';iC.value=s.dur||'';fC.appendChild(lC);fC.appendChild(iC);
 r1.appendChild(fA);r1.appendChild(fB);r1.appendChild(fC);meta.appendChild(r1);
-var lN=document.createElement('label');lN.textContent='备注';lN.style.marginTop='8px';
-var iN=document.createElement('input');iN.id='dwNote';iN.value=s.note||'';
+var lN=document.createElement('label');lN.textContent='训练感受（选填）';lN.htmlFor='dwNote';lN.style.marginTop='8px';
+var iN=document.createElement('textarea');iN.id='dwNote';iN.className='training-note';iN.rows=2;
+iN.value=s.note===s.feel?'':(s.note||'');
 meta.appendChild(lN);meta.appendChild(iN);
 var t=document.createElement('div');t.className='sect-t';t.textContent='逐组明细（可直接修改）';b.appendChild(t);
 var list=document.createElement('div');list.id='dwSets';b.appendChild(list);
@@ -2370,7 +2532,8 @@ L.push('--- 最近 '+recent.length+' 次训练 ---');
 recent.forEach(function(s){
 var a=analyze(s);
 L.push('['+s.date+' '+s.part+'日] '+a.grade+'级 '+s.sets.length+'组 '+(s.dur||'?')+'min 有效率'+fmt(a.rate,0)+'% 低效组'+a.bad);
-if(s.feel||s.note)L.push('  体感档位: '+(s.feel||s.note));
+if(s.feel)L.push('  体感档位: '+s.feel);
+if(s.note&&s.note!==s.feel)L.push('  训练感受: '+s.note);
 a.order.forEach(function(ex){
 var arr=a.byEx[ex],one=best1RM(ex);
 L.push('  '+ex+' (1RM~'+(one?fmt(one):'?')+'kg): '+
@@ -2436,13 +2599,19 @@ var d=defState();
 d.profile=Object.assign(d.profile,o.profile||{});
 d.bench=Object.assign(d.bench,o.bench||{});
 d.food=Object.assign(d.food,o.food||{});
+d.cardio=S.cardio;
+if(Array.isArray(o.cardio)&&o.cardio.length){
+  var writer=cardioWriter();
+  var imported=o.cardio.filter(function(a){return a&&a.id;}).map(function(a){return Object.assign({},a,{writer:writer});});
+  d.cardio=mergeCardio(imported,d.cardio);
+}
 if(o.customEx)d.customEx=Object.assign(d.customEx,o.customEx);
 if(o.customFoods)d.customFoods=o.customFoods;
 if(o.measures)d.measures=o.measures;
 if(o.views)d.views=o.views;
 if(o.sessions&&o.sessions.length){
 d.sessions=o.sessions.map(function(s){return{id:s.id||uid(),date:s.date,part:s.part||'背',
-dur:s.dur||null,feel:s.feel||s.note||'',note:s.note||s.feel||'',restored:!!s.restored,
+dur:s.dur||null,feel:s.feel||'',note:s.note||'',restored:!!s.restored,
 sets:(s.sets||[]).map(function(t){var w=n(t.w);
 if(BWADD[t.ex]&&w>=40)w=Math.max(0,Math.round((w-n(d.profile.w))*10)/10);
 return{id:t.id||uid(),ex:t.ex,mus:t.mus||EXMAP[t.ex]||'未分类',w:w,r:n(t.r),rir:(t.rir===undefined?null:t.rir)};})};});}
@@ -2484,15 +2653,19 @@ var dl=el('exList');clear(dl);
 Object.keys(EXMAP).forEach(function(k){var o=document.createElement('option');o.value=k;dl.appendChild(o);});
 var fdl=el('foodDataList');if(fdl){clear(fdl);Object.keys(FOOD_DB).forEach(function(k){var o=document.createElement('option');o.value=k;fdl.appendChild(o);});}
 var last=latest(), recPart=last?(NEXT_PART[last.part]||'胸'):'胸';
-if(!S.draft.sets||!S.draft.sets.length){
+if((!S.draft.sets||!S.draft.sets.length)&&!S.draft.feedback){
   S.draft.date=today();
   S.draft.dur='';
   if(!userPickedPart)S.draft.part=recPart;
 }
 el('sDate').value=S.draft.date||today();el('nDate').value=today();
+el('aDate').value=today();
 el('iRIR').value='1';}
 
 function bind(){
+el('aForm').addEventListener('submit',saveCardio);
+el('aDate').addEventListener('change',renderCardio);
+el('aCancel').addEventListener('click',function(){resetCardioForm(el('aDate').value);renderCardio();});
 el('tabs').addEventListener('click',function(e){var b=e.target.closest('button');if(b&&b.dataset.v)go(b.dataset.v);});
 if(el('bnav')){
   el('bnav').addEventListener('click',function(e){
@@ -2552,8 +2725,12 @@ el('feelGrid').addEventListener('click',function(e){
   var b=e.target.closest('.feel-btn');if(!b)return;
   var v=b.dataset.feel;
   S.draft.feel=(S.draft.feel===v)?'':v;
-  S.draft.note=S.draft.feel;
+  S.draft.note='';
   persist();renderFeelUI();
+});
+el('sFeedback').addEventListener('input',function(){
+  S.draft.feedback=this.value;
+  persist(true,true);
 });
 el('addSet').addEventListener('click',function(){addSet(1);});
 el('add3Set').addEventListener('click',function(){addSet(3);});
@@ -2729,7 +2906,7 @@ if(h0.indexOf('cloud=')===0){
 }
 document.addEventListener('visibilitychange',function(){
   if(document.visibilityState==='visible'){
-    if((!S.draft.sets||!S.draft.sets.length)&&S.draft.date!==today()){
+    if((!S.draft.sets||!S.draft.sets.length)&&!S.draft.feedback&&S.draft.date!==today()){
       var last=latest(), recPart=last?(NEXT_PART[last.part]||'胸'):'胸';
       S.draft.date=today();S.draft.dur='';if(!userPickedPart)S.draft.part=recPart;
       renderLog();
