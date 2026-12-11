@@ -297,7 +297,10 @@ box-shadow:var(--sh-2);transform:translateX(102%);transition:transform .25s ease
     <div class="card" id="aiCard" style="margin-bottom:12px;border-left:3px solid var(--lime);background:linear-gradient(100deg,rgba(200,242,78,.09),rgba(53,214,232,.05))">
       <div class="ch" style="margin-bottom:4px">
         <h2 style="font-size:14px;color:var(--lime)"><span id="aiTitle">🤖 AI 动态教练批注</span></h2>
-        <span class="tag" id="aiDate">最新动态处方</span>
+        <div class="row" style="gap:6px;align-items:center">
+          <button type="button" class="btn ghost xs hide" id="recToggleBtn"></button>
+          <span class="tag" id="aiDate">最新动态处方</span>
+        </div>
       </div>
       <div id="aiText" style="font-size:12.5px;color:var(--ink-2);line-height:1.5"></div>
     </div>
@@ -415,10 +418,10 @@ box-shadow:var(--sh-2);transform:translateX(102%);transition:transform .25s ease
           <span style="font-size:11.5px;color:var(--ink-3);font-weight:700">快捷 RIR：</span>
           <div class="pills" id="rirPills">
             <button type="button" class="pillbtn" data-v="0">0 力竭</button>
-            <button type="button" class="pillbtn on" data-v="1">1 留1次</button>
+            <button type="button" class="pillbtn" data-v="1">1 留1次</button>
             <button type="button" class="pillbtn" data-v="2">2 留2次</button>
             <button type="button" class="pillbtn" data-v="3">3+ 余力多</button>
-            <button type="button" class="pillbtn" data-v="">未记</button>
+            <button type="button" class="pillbtn on" data-v="">未记</button>
           </div>
         </div>
         <div style="display:flex;gap:8px">
@@ -576,8 +579,11 @@ box-shadow:var(--sh-2);transform:translateX(102%);transition:transform .25s ease
       <div class="card"><div class="ch"><h2>达标亮点</h2></div><div id="rvGreens"></div></div>
     </div>
     <div class="card" style="margin-top:12px">
-      <div class="ch"><h2>下次同部位进阶处方 <span class="tag">双进阶自动推算</span></h2>
-        <button class="btn cool sm" id="rxLoad">一键载入到记训练</button></div>
+      <div class="ch"><h2>下次同部位进阶处方 <span class="tag" id="rvRxTag">双进阶自动推算</span></h2>
+        <div class="row" style="gap:6px;align-items:center">
+          <button type="button" class="btn ghost xs hide" id="rvRecToggleBtn"></button>
+          <button class="btn cool sm" id="rxLoad">一键载入到记训练</button>
+        </div></div>
       <div class="tw"><table><thead><tr><th>动作</th><th>下次负荷</th><th>目标次数</th><th>组数</th><th>进阶策略</th></tr></thead><tbody id="rvRx"></tbody></table></div>
     </div>
     <div class="card" style="margin-top:12px">
@@ -1049,7 +1055,7 @@ try{
  d.food=o.food||d.food;d.measures=o.measures||d.measures;
  d.draft=Object.assign({date:today(),part:'胸',dur:'',feel:'',note:'',sets:[]},o.draft||{});
  if((!d.draft.sets||!d.draft.sets.length)&&!d.draft.feedback){d.draft.date=today();d.draft.dur='';}
- d.views=o.views||d.views;d.hidden=o.hidden||{};
+ d.views=o.views||d.views;d.hidden=o.hidden||{};d.recoveryAck=o.recoveryAck||'';
  d.sessions.forEach(function(s){if(!s.id)s.id=uid();(s.sets||[]).forEach(function(t){if(!t.id)t.id=uid();});});
  return d;
 }catch(e){storageOK=false;return d;}}
@@ -1509,11 +1515,52 @@ function findLastExerciseLog(tpl,part){
   return null;
 }
 
+function dateDiffDays(fromDate,toDate){
+  if(!fromDate||!toDate)return 999;
+  var a=new Date(fromDate+'T00:00:00'), b=new Date(toDate+'T00:00:00');
+  if(isNaN(a.getTime())||isNaN(b.getTime()))return 999;
+  return Math.round((b.getTime()-a.getTime())/86400000);
+}
+
+function isHighFatigueFeel(str){
+  return /力竭-2档|彻底透支|RPE\s*10(?:\b|[^\d.])|整课力竭/.test(String(str||''));
+}
+
+function recoveryContext(){
+  var last=latest();
+  if(!last||!last.date)return{triggered:false,active:false,dismissed:false,session:null,daysAgo:null};
+  var daysAgo=dateDiffDays(last.date,today());
+  if(daysAgo<0||daysAgo>2)return{triggered:false,active:false,dismissed:false,session:last,daysAgo:daysAgo};
+  var feelSrc=last.feel||(isHighFatigueFeel(last.note)?last.note:'');
+  if(!isHighFatigueFeel(feelSrc))return{triggered:false,active:false,dismissed:false,session:last,daysAgo:daysAgo};
+  var fb=(S.draft&&S.draft.feedback)||'';
+  var fbRecovered=/已恢复|恢复正常/.test(fb)&&!/[未没不]恢复/.test(fb);
+  var dismissed=(S.recoveryAck===last.id)||fbRecovered;
+  return{triggered:true,active:!dismissed,dismissed:dismissed,session:last,daysAgo:daysAgo};
+}
+
+function toggleRecoveryAck(){
+  var rec=recoveryContext();
+  if(!rec.triggered||!rec.session)return;
+  S.recoveryAck=(S.recoveryAck===rec.session.id)?'':rec.session.id;
+  persist();renderLog();
+  if(el('v-review')&&el('v-review').classList.contains('on'))renderReview();
+  toast(S.recoveryAck?'已切回正常训练处方':'已切回恢复减量处方','ok');
+}
+
 function smartItemRx(tpl,part){
+  var rec=recoveryContext(), inRec=rec.active;
+  var outSets=inRec?Math.max(1,Math.round(tpl.sets*2/3)):tpl.sets;
+  var outRir=inRec?2:tpl.rir;
+  var outRirText=inRec?'2–3':String(tpl.rir);
   var log=findLastExerciseLog(tpl,part);
   var w=tpl.baseW, recReps=tpl.repLo, adj='标准起点', basis='暂无近期同部位记录，按标准起点开练';
   if(!log){
-    return Object.assign({},tpl,{w:w,recReps:recReps,adj:adj,basis:basis});
+    if(inRec){
+      adj='恢复减量';
+      basis='恢复窗口(上次力竭) → 可恢复再练，少做约1/3正式组('+outSets+'组)、留2–3次余力';
+    }
+    return Object.assign({},tpl,{w:w,recReps:recReps,sets:outSets,rir:outRir,rirText:outRirText,adj:adj,basis:basis});
   }
   var work=log.sets, dt=log.date.slice(5);
   var sum=work.slice(0,4).map(function(t){return (n(t.w)?fmt(n(t.w)):'自重')+'×'+n(t.r);}).join(' / ');
@@ -1522,34 +1569,46 @@ function smartItemRx(tpl,part){
     var mxR=0,allTop=true;
     work.forEach(function(t){var r=n(t.r);if(r>mxR)mxR=r;if(r<tpl.repHi)allTop=false;});
     w=0;recReps=allTop?tpl.repHi:Math.min(tpl.repHi,Math.max(tpl.repLo,mxR));
-    adj=allTop?'稳住上限':'稳步加次';
-    basis='上次 '+dt+'('+sum+') → 自重推向 '+tpl.repLo+'–'+tpl.repHi+'次';
-    return Object.assign({},tpl,{w:w,recReps:recReps,adj:adj,basis:basis});
+    if(inRec){
+      adj='恢复减量';
+      basis='上次 '+dt+'('+sum+') · 恢复窗口 → 可恢复再练，少做约1/3('+outSets+'组)、留2–3次余力';
+    }else{
+      adj=allTop?'稳住上限':'稳步加次';
+      basis='上次 '+dt+'('+sum+') → 自重推向 '+tpl.repLo+'–'+tpl.repHi+'次';
+    }
+    return Object.assign({},tpl,{w:w,recReps:recReps,sets:outSets,rir:outRir,rirText:outRirText,adj:adj,basis:basis});
   }
   var topW=0;work.forEach(function(t){if(n(t.w)>topW)topW=n(t.w);});
   var firstW=n(work[0].w), firstR=n(work[0].r);
   var topSets=work.filter(function(t){return n(t.w)===topW;});
   var lastW=n(work[work.length-1].w);
-  /* Detect ramp overshoot or pyramid-down after failure */
-  var pyramidDown=(topW>0&&firstW===topW&&lastW<topW&&firstR<=tpl.repLo);
+  /* Detect ramp overshoot or pyramid-down after failure; ignore trailing drop-off sets when >=2 top sets hit repLo */
+  var multiTopOk=(topSets.length>=2&&topSets.every(function(t){return n(t.r)>=tpl.repLo;}));
+  var pyramidDown=(topW>0&&firstW===topW&&lastW<topW&&firstR<=tpl.repLo&&!multiTopOk);
   var rampFail=(topSets.length===1&&work.length>=3&&firstW<topW&&n(topSets[0].r)<=tpl.repLo&&(topSets[0].rir===0||topSets[0].rir===1));
   if(pyramidDown||rampFail){
     var prevWs=work.filter(function(t){return n(t.w)<topW;}).map(function(t){return n(t.w);});
     var safeW=prevWs.length?Math.max.apply(null,prevWs):Math.max(0,Math.round((topW-tpl.step)*10)/10);
     if(pyramidDown&&work.length>=3&&lastW<safeW)safeW=Math.round(((topW+lastW)/2)*2)/2;
-    w=safeW;recReps=tpl.repLo;adj='回调稳组';
-    basis='上次 '+dt+'('+sum+') 冲顶吃力 → 回调 '+wLabel(tpl.ex,w)+' 稳做 '+tpl.repLo+'–'+tpl.repHi+'次';
-    return Object.assign({},tpl,{w:w,recReps:recReps,adj:adj,basis:basis});
+    w=safeW;recReps=tpl.repLo;
+    if(inRec){
+      adj='恢复回调';
+      basis='上次 '+dt+'('+sum+') 冲顶吃力 · 恢复窗口 → 回调 '+wLabel(tpl.ex,w)+'，少做约1/3('+outSets+'组)、留2–3次余力';
+    }else{
+      adj='回调稳组';
+      basis='上次 '+dt+'('+sum+') 冲顶吃力 → 回调 '+wLabel(tpl.ex,w)+' 稳做 '+tpl.repLo+'–'+tpl.repHi+'次';
+    }
+    return Object.assign({},tpl,{w:w,recReps:recReps,sets:outSets,rir:outRir,rirText:outRirText,adj:adj,basis:basis});
   }
   var minR=999,maxR=0,allHit=true;
   topSets.forEach(function(t){
     var rr=n(t.r),ri=(t.rir===null||t.rir===undefined||t.rir==='')?null:n(t.rir);
     if(rr<minR)minR=rr;if(rr>maxR)maxR=rr;
-    if(rr<tpl.repHi||(ri!==null&&ri>2))allHit=false;
+    if(rr<tpl.repHi||ri===null||ri<=0||ri>2)allHit=false;
   });
-  if(tpl.ex==='哑铃RDL'&&topW>=28&&minR>=12){
-    w=topW;recReps=tpl.repHi;adj='徒手稳/带可升';
-    basis='上次 '+dt+'('+sum+') → 徒手稳 28kg×12–14，配握力带可试 30kg';
+  if(inRec){
+    w=topW;recReps=Math.min(tpl.repHi,Math.max(tpl.repLo,maxR||tpl.repLo));adj='恢复减量';
+    basis='上次 '+dt+'('+sum+') · 恢复窗口 → 不加重，可恢复再练，少做约1/3('+outSets+'组)、留2–3次余力';
   }else if(isBW(tpl.ex)&&topW===0&&allHit&&topSets.length>=3){
     w=2.5;recReps=6;adj='↑ 可挂配重';
     basis='上次 '+dt+'('+sum+') 已稳满上限 → 可挂 +2.5kg 做 6–8次';
@@ -1560,7 +1619,7 @@ function smartItemRx(tpl,part){
     w=topW;recReps=Math.min(tpl.repHi,Math.max(tpl.repLo,maxR));adj='稳重冲上限';
     basis='上次 '+dt+'('+sum+') → 固定 '+wLabel(tpl.ex,w)+' 推向 '+tpl.repHi+'次';
   }
-  return Object.assign({},tpl,{w:w,recReps:recReps,adj:adj,basis:basis});
+  return Object.assign({},tpl,{w:w,recReps:recReps,sets:outSets,rir:outRir,rirText:outRirText,adj:adj,basis:basis});
 }
 
 function smartPlan(part){
@@ -1572,14 +1631,16 @@ function buildRx(s,a){
   var plan=smartPlan(s.part);
   if(plan.length){
     return plan.map(function(it){
-      return{ex:it.ex,w:it.w,reps:it.repLo+'–'+it.repHi,recReps:it.recReps,groups:it.sets,adj:it.adj,rest:it.rest,basis:it.basis};
+      return{ex:it.ex,w:it.w,reps:it.repLo+'–'+it.repHi,recReps:it.recReps,groups:it.sets,rir:it.rir,rirText:it.rirText,adj:it.adj,rest:it.rest,basis:it.basis};
     });
   }
-  var out=[];
+  var rec=recoveryContext(), out=[];
   a.order.forEach(function(ex){
     var arr=a.byEx[ex],mus=arr[0].mus,r=rxOf(ex,mus);
     var top=0;arr.forEach(function(t){if(n(t.w)>top)top=n(t.w);});
-    out.push({ex:ex,w:top,reps:r[0]+'–'+r[1],recReps:r[0],groups:Math.min(4,Math.max(2,arr.length)),adj:'固定重量冲上限',rest:'90秒',basis:''});
+    var baseG=Math.min(4,Math.max(2,arr.length));
+    var g=rec.active?Math.max(1,Math.round(baseG*2/3)):baseG;
+    out.push({ex:ex,w:top,reps:r[0]+'–'+r[1],recReps:r[0],groups:g,rir:rec.active?2:1,rirText:rec.active?'2–3':'1',adj:rec.active?'恢复减量':'固定重量冲上限',rest:'90秒',basis:''});
   });
   return out;
 }
@@ -1702,7 +1763,7 @@ function writeCardio(record){
 function activePreset(part){
   if(S.customPresets && S.customPresets[part] && S.customPresets[part].length)return S.customPresets[part];
   var sp=smartPlan(part);
-  if(sp.length)return sp.map(function(it){return [it.ex,it.mus,it.w,it.recReps,it.rir,it.sets,it.repLo+'–'+it.repHi,it.rest,it.basis,it.adj,it.restSec];});
+  if(sp.length)return sp.map(function(it){return [it.ex,it.mus,it.w,it.recReps,it.rir,it.sets,it.repLo+'–'+it.repHi,it.rest,it.basis,it.adj,it.restSec,it.rirText];});
   return PRESETS[part]||[];
 }
 
@@ -1759,6 +1820,13 @@ function stepR(dir){
   el('iR').value=Math.max(1,Math.round(cur+dir));
 }
 
+function syncRirPills(){
+  var rirP=el('rirPills');
+  if(!rirP||!el('iRIR'))return;
+  var rv=el('iRIR').value;
+  Array.prototype.forEach.call(rirP.children,function(b){b.classList.toggle('on',b.dataset.v===rv);});
+}
+
 function selectExOption(ex,mus,w,r,rir){
   el('iEx').value=ex;
   if(mus)el('iMus').value=mus;
@@ -1773,11 +1841,7 @@ function selectExOption(ex,mus,w,r,rir){
     if(r!==undefined&&r!==null)el('iR').value=r;
     el('iRIR').value=(rir===undefined||rir===null)?'':rir;
   }
-  var rirP=el('rirPills');
-  if(rirP){
-    var rv=el('iRIR').value;
-    Array.prototype.forEach.call(rirP.children,function(b){b.classList.toggle('on',b.dataset.v===rv);});
-  }
+  syncRirPills();
   syncConv();
   var sel=el('exQuickSel'), isCustomSel=false;
   if(sel){
@@ -1796,10 +1860,10 @@ function renderRefPlan(part){
   var host=el('refPlanGrid'), tag=el('refPartTag');
   if(!host)return;
   clear(host);
-  var rows=activePreset(part), doneMap={};
+  var rows=activePreset(part), doneMap={}, rec=recoveryContext();
   (S.draft.sets||[]).forEach(function(t){doneMap[t.ex]=(doneMap[t.ex]||0)+1;});
   var totalSets=rows.reduce(function(a,r){return a+(r[5]||3);},0);
-  if(tag)tag.textContent=part+'日智能处方 · '+rows.length+' 项 / '+totalSets+' 组';
+  if(tag)tag.textContent=part+(rec.active?'日恢复减量 · ':'日智能处方 · ')+rows.length+' 项 / '+totalSets+' 组';
   rows.forEach(function(r,idx){
     var d=document.createElement('div');
     var doneCnt=doneMap[r[0]]||0;
@@ -1808,7 +1872,7 @@ function renderRefPlan(part){
     var top=document.createElement('div');top.className='ri-top';
     var l=document.createElement('div');l.className='ri-l';
     var b1=document.createElement('b');b1.textContent=(idx+1)+'. '+r[0]+(doneCnt?(' · 已记'+doneCnt+'/'+(r[5]||3)):'');
-    var s1=document.createElement('span');s1.textContent=r[1]+' · 休 '+(r[7]||'90秒')+' · RIR '+(r[4]===undefined?1:r[4]);
+    var s1=document.createElement('span');s1.textContent=r[1]+' · 休 '+(r[7]||'90秒')+' · RIR '+(r[11]||(r[4]===undefined?1:r[4]));
     l.appendChild(b1);l.appendChild(s1);
     var rt=document.createElement('div');rt.className='ri-r';
     var b2=document.createElement('b');b2.textContent=wLabel(r[0],r[2])+' × '+(r[6]||r[3])+'次';
@@ -1821,7 +1885,7 @@ function renderRefPlan(part){
       d.appendChild(why);
     }
     d.addEventListener('click',function(){
-      selectExOption(r[0],r[1],r[2],r[3],r[4]);
+      selectExOption(r[0],r[1],r[2],r[3],null);
       renderRefPlan(part);
       toast('已选中：'+r[0]+'（'+wLabel(r[0],r[2])+'）','ok');
     });
@@ -1890,10 +1954,19 @@ function renderFeelUI(){
 
 function renderLog(){
 renderCardio();
-var last=latest(), recPart=last?(NEXT_PART[last.part]||'胸'):'胸';
+var last=latest(), recPart=last?(NEXT_PART[last.part]||'胸'):'胸', rec=recoveryContext();
 var adv=S.aiAdvice||{};
 var advStale=last&&(!adv.date||adv.date<last.date);
-if(advStale){
+var recBtn=el('recToggleBtn');
+if(recBtn){
+  recBtn.classList.toggle('hide',!rec.triggered);
+  if(rec.triggered)recBtn.textContent=rec.active?'我已恢复 · 正常训练':'切回恢复减量';
+}
+if(rec.active){
+  el('aiTitle').textContent='🛟 恢复减量提示（'+rec.session.date.slice(5)+' '+rec.session.part+'日彻底透支·RPE10）';
+  el('aiDate').textContent='恢复窗口('+rec.daysAgo+'天内)';
+  el('aiText').textContent='上一课整课力竭，可恢复再练；若今天开练，下方已自动切换为「不加重、少做约1/3正式组、留2–3次余力」。如已恢复可点右上角「我已恢复 · 正常训练」。';
+}else if(advStale){
   el('aiTitle').textContent='🤖 动态训练提示（已按 '+last.date.slice(5)+' '+last.part+'日自动更新）';
   el('aiDate').textContent='自动同步至 '+last.date;
   var restTip=(last.part==='肩')?'上一课是肩日，若今天疲劳可先休息 1 天再开胸日。':'';
@@ -1904,7 +1977,7 @@ if(advStale){
   el('aiText').textContent=adv.text||'对照下方「今日训练计划参考」，点选动作即可自动填入推荐重量与组间休息。';
 }
 var restRecommend=last&&last.part==='肩'&&(last.date===today()||dshift(last.date,1)===today());
-el('cycleHint').textContent=restRecommend?('上次'+last.date.slice(5)+'肩 → 今日建议休1天 · 下轮练胸'):(last?('上次'+last.date.slice(5)+' '+last.part+' → 顺延推荐：'+recPart+'日'):'循环：胸→背→腿→肩→休');
+el('cycleHint').textContent=rec.active?('上次'+rec.session.date.slice(5)+rec.session.part+'力竭 → 可恢复再练 · 减量留2–3RIR'):(restRecommend?('上次'+last.date.slice(5)+'肩 → 今日建议休1天 · 下轮练胸'):(last?('上次'+last.date.slice(5)+' '+last.part+' → 顺延推荐：'+recPart+'日'):'循环：胸→背→腿→肩→休'));
 el('sDate').value=S.draft.date||today();
 el('sPart').value=S.draft.part||recPart;
 el('sDur').value=S.draft.dur||'';
@@ -2023,6 +2096,8 @@ if(exist&&window.confirm(targetDate+' 已有「'+savedPart+'日」记录（'+exi
 S.sessions.sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:0;});
 userPickedPart=false;
 S.draft={date:today(),part:NEXT_PART[savedPart]||'胸',dur:'',feel:'',note:'',sets:[]};
+if(el('iRIR'))el('iRIR').value='';
+syncRirPills();
 stopRest();
 persist();renderLog();renderStore();
 toast('已保存 '+targetDate+' '+savedPart+'日训练','ok');
@@ -2055,17 +2130,22 @@ var fl=flagsOf(s,a);
 if(!fl.length)item(fh,'无违规项','容量、负荷与动作结构全部符合健体标准。','完美','ok');
 fl.slice(0,5).forEach(function(x){item(fh,x[0],x[1],'优化',x[2]);});
 greensOf(s,a).forEach(function(g){item(gh,g,'','✓','ok');});
-var rx=buildRx(s,a);
+var rx=buildRx(s,a), recRv=recoveryContext();
+if(el('rvRxTag'))el('rvRxTag').textContent=recRv.active?'恢复减量 · 少约1/3组/留2–3RIR':'双进阶自动推算';
+if(el('rvRecToggleBtn')){
+  el('rvRecToggleBtn').classList.toggle('hide',!recRv.triggered);
+  if(recRv.triggered)el('rvRecToggleBtn').textContent=recRv.active?'我已恢复 · 正常训练':'切回恢复减量';
+}
 rx.forEach(function(r){tb.insertAdjacentHTML('beforeend',T.prow);var tr=tb.lastElementChild;
 tr.querySelector('.c1').textContent=r.ex;tr.querySelector('.c2').textContent=wLabel(r.ex,r.w);
 tr.querySelector('.c3').textContent=r.reps+' 次';tr.querySelector('.c4').textContent=r.groups+' 组';
 var b=tr.querySelector('.badge');b.textContent=r.adj;
-b.classList.add(r.adj.indexOf('↑')>=0||r.adj.indexOf('加')>=0?'b-li':r.adj.indexOf('回调')>=0?'b-mid':'b-cy');});
+b.classList.add(r.adj.indexOf('↑')>=0||r.adj.indexOf('加')>=0?'b-li':(r.adj.indexOf('回调')>=0||r.adj.indexOf('恢复')>=0)?'b-mid':'b-cy');});
 el('rxLoad').onclick=function(){
 var expanded=[];
 rx.forEach(function(r){
   var repNum=r.recReps||parseInt(r.reps,10)||10;
-  for(var i=0;i<(r.groups||3);i++)expanded.push({id:uid(),ex:r.ex,mus:EXMAP[r.ex]||'未分类',w:r.w,r:repNum,rir:1});
+  for(var i=0;i<(r.groups||3);i++)expanded.push({id:uid(),ex:r.ex,mus:EXMAP[r.ex]||'未分类',w:r.w,r:repNum,rir:null});
 });
 S.draft={date:today(),part:s.part,dur:'',feel:'',note:'',sets:expanded};
 persist();go('log');toast('已载入下次 '+s.part+'日智能处方 ('+expanded.length+' 组)','ok');};
@@ -2660,7 +2740,7 @@ if((!S.draft.sets||!S.draft.sets.length)&&!S.draft.feedback){
 }
 el('sDate').value=S.draft.date||today();el('nDate').value=today();
 el('aDate').value=today();
-el('iRIR').value='1';}
+el('iRIR').value='';syncRirPills();}
 
 function bind(){
 el('aForm').addEventListener('submit',saveCardio);
@@ -2692,8 +2772,7 @@ if(el('exQuickSel')){
   el('exQuickSel').addEventListener('change',function(){
     var opt=this.options[this.selectedIndex];
     if(!opt||!opt.value)return;
-    var rirV=(opt.dataset.rir===''||opt.dataset.rir===undefined)?null:n(opt.dataset.rir);
-    selectExOption(opt.dataset.ex,opt.dataset.mus,n(opt.dataset.w),n(opt.dataset.r),rirV);
+    selectExOption(opt.dataset.ex,opt.dataset.mus,n(opt.dataset.w),n(opt.dataset.r),null);
     renderRefPlan(el('sPart').value);
   });
 }
@@ -2719,8 +2798,8 @@ if(el('exCustomDel')){
 el('iEx').addEventListener('change',function(){var m=EXMAP[this.value];if(m)el('iMus').value=m;syncConv();renderPartPills(el('sPart').value);});
 el('iEx').addEventListener('input',syncConv);
 el('rirPills').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;
-el('iRIR').value=b.dataset.v;
-Array.prototype.forEach.call(this.children,function(x){x.classList.remove('on');});b.classList.add('on');});
+el('iRIR').value=b.dataset.v;syncRirPills();});
+el('iRIR').addEventListener('input',syncRirPills);
 el('feelGrid').addEventListener('click',function(e){
   var b=e.target.closest('.feel-btn');if(!b)return;
   var v=b.dataset.feel;
@@ -2728,10 +2807,15 @@ el('feelGrid').addEventListener('click',function(e){
   S.draft.note='';
   persist();renderFeelUI();
 });
+if(el('recToggleBtn'))el('recToggleBtn').addEventListener('click',toggleRecoveryAck);
+if(el('rvRecToggleBtn'))el('rvRecToggleBtn').addEventListener('click',toggleRecoveryAck);
 el('sFeedback').addEventListener('input',function(){
   S.draft.feedback=this.value;
   persist(true,true);
+  var rcNow=recoveryContext();
+  if(rcNow.triggered&&rcNow.active!==lastRecActive){lastRecActive=rcNow.active;renderLog();}
 });
+var lastRecActive=recoveryContext().active;
 el('addSet').addEventListener('click',function(){addSet(1);});
 el('add3Set').addEventListener('click',function(){addSet(3);});
 el('iR').addEventListener('keydown',function(e){if(e.key==='Enter')addSet(1);});
