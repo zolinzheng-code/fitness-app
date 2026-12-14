@@ -782,7 +782,7 @@ var EXMAP={
 '自由杠铃深蹲':'股四','哈克深蹲':'股四','腿屈伸':'股四','保加利亚深蹲':'股四','腿举':'股四',
 '哑铃RDL':'腘绳/臀','杠铃RDL':'腘绳/臀','腿弯举':'腘绳/臀','器械腿弯举':'腘绳/臀',
 '内收肌':'内收肌','站姿提踵':'小腿','山羊挺身':'竖脊肌',
-'反向卷腹':'腹/核心','反向山羊挺':'腹/核心','悬垂举腿':'腹/核心','绳索跪姿卷腹':'腹/核心','侧平板支撑':'腹/核心'};
+'反向卷腹':'腹/核心','反向山羊挺':'腹/核心','悬垂举腿':'腹/核心','绳索跪姿卷腹':'腹/核心','绳索抗旋转推':'腹/核心','侧平板支撑':'腹/核心'};
 
 var PAIR={'上斜哑铃卧推30°':1,'上斜哑铃卧推':1,'平板哑铃卧推':1,'哑铃卧推':1,'坐姿哑铃推举':1,
 '哑铃RDL':1,'保加利亚深蹲':1,'站姿提踵':1};
@@ -801,7 +801,8 @@ var PLAN_TPL={
     {ex:'平板史密斯杠铃卧推',mus:'胸',aliases:['平板史密斯卧推'],baseW:20,repLo:8,repHi:10,sets:2,rir:2,step:2.5,rest:'3–5分',restSec:210,switchRest:'3–5分',switchSec:240,heavy:true,tip:'先调安全限位，空杆试轨迹，留两次就停'},
     {ex:'低位绳索夹胸',mus:'胸',aliases:['绳索夹胸'],baseW:7.5,repLo:12,repHi:15,sets:2,rir:2,step:2.5,rest:'2分',restSec:120,switchRest:'3–5分',switchSec:180,heavy:false,tip:'肘微屈，双手向上内收，慢慢还原'},
     {ex:'绳索三头下压',mus:'三头',aliases:[],baseW:12.5,repLo:12,repHi:15,sets:3,rir:2,step:2,rest:'2分',restSec:120,switchRest:'3–5分',switchSec:180,heavy:false,tip:'上臂贴近躯干，伸直肘部再缓慢还原'},
-    {ex:'悬垂举腿',mus:'腹/核心',aliases:['反向卷腹'],baseW:0,repLo:12,repHi:15,sets:2,rir:2,step:0,rest:'2分',restSec:120,switchRest:'3–5分',switchSec:180,heavy:false,tip:'先卷骨盆再抬腿，避免摆动'}
+    {ex:'绳索跪姿卷腹',mus:'腹/核心',aliases:[],baseW:12.5,repLo:10,repHi:15,sets:2,rir:2,step:2.5,rest:'90–120秒',restSec:105,switchRest:'3–5分',switchSec:180,heavy:false,tip:'固定髋部，脊柱逐节向下卷曲，不用手臂拉扯'},
+    {ex:'悬垂举腿',mus:'腹/核心',aliases:[],baseW:0,repLo:10,repHi:15,sets:2,rir:2,step:0,rest:'90–120秒',restSec:105,switchRest:'3–5分',switchSec:180,heavy:false,tip:'先骨盆后倾卷腹再抬腿，下放控制避免摆动'}
   ],
   '背':[
     {ex:'引体向上',mus:'背',aliases:['自重引体','负重引体'],baseW:0,repLo:8,repHi:12,sets:3,rir:2,step:2.5,rest:'3–4分',restSec:180,switchRest:'3–5分',switchSec:210,heavy:true,tip:'肩胛下沉，身体不摆，缓慢下放'},
@@ -813,8 +814,9 @@ var PLAN_TPL={
   '腿':[
     {ex:'哈克深蹲',mus:'股四',aliases:[],baseW:120,repLo:8,repHi:12,sets:4,rir:2,step:5,rest:'3–5分',restSec:210,switchRest:'3–5分',switchSec:240,heavy:true,tip:'背部贴垫，膝盖顺脚尖方向，脚跟踩稳'},
     {ex:'腿弯举',mus:'腘绳/臀',aliases:['器械腿弯举'],baseW:48,repLo:10,repHi:14,sets:4,rir:2,step:2.5,rest:'2分',restSec:120,switchRest:'3–5分',switchSec:180,heavy:false,tip:'膝对准器械转轴，髋部贴垫，缓慢还原'},
-    {ex:'站姿提踵',mus:'小腿',aliases:[],baseW:16,repLo:12,repHi:16,sets:3,rir:2,step:2,rest:'2分',restSec:120,switchRest:'3–5分',switchSec:180,heavy:false,tip:'扶稳，脚跟缓慢下沉，顶端停一秒'},
-    {ex:'悬垂举腿',mus:'腹/核心',aliases:['反向卷腹'],baseW:0,repLo:12,repHi:15,sets:2,rir:2,step:0,rest:'2分',restSec:120,switchRest:'3–5分',switchSec:180,heavy:false,tip:'先卷骨盆再抬腿，避免摆动'}
+    {ex:'站姿提踵',mus:'小腿',aliases:[],baseW:16,repLo:12,repHi:16,sets:2,rir:2,step:2,rest:'2分',restSec:120,switchRest:'3–5分',switchSec:180,heavy:false,tip:'扶稳，脚跟缓慢下沉，顶端停一秒'},
+    {ex:'反向卷腹',mus:'腹/核心',aliases:[],baseW:0,repLo:12,repHi:15,sets:2,rir:2,step:0,rest:'90–120秒',restSec:105,switchRest:'3–5分',switchSec:180,heavy:false,tip:'下背贴垫后骨盆向上卷起，缓慢控速下放'},
+    {ex:'绳索抗旋转推',mus:'腹/核心',aliases:[],baseW:7.5,repLo:10,repHi:15,sets:2,rir:2,step:2.5,rest:'90–120秒',restSec:105,switchRest:'3–5分',switchSec:180,heavy:false,tip:'每侧10–15次，左右完成记1组按单侧次数填写；核心收紧抗旋转'}
   ],
   '肩':[
     {ex:'史密斯推举',mus:'肩前束',aliases:['坐姿史密斯推举'],baseW:55,repLo:8,repHi:10,sets:3,rir:2,step:2.5,rest:'3–4分',restSec:180,switchRest:'3–5分',switchSec:210,heavy:true,tip:'背部贴稳，避免腰部过度反弓'},
@@ -842,10 +844,10 @@ var RX={
 '反向飞鸟':[12,15,2.5],'器械反向飞鸟':[12,15,2.5],'胸托反向飞鸟':[12,15,2.5],
 '仰卧绳索面拉':[15,20,2.5],'绳索面拉':[15,20,2.5],'坐姿绳索面拉':[15,20,2.5],
 '山羊挺身':[10,15,2.5],'直臂下压':[12,15,2.5],
-'反向卷腹':[15,20,0],'反向山羊挺':[15,20,0],'悬垂举腿':[12,15,0],'绳索跪姿卷腹':[12,15,2.5]};
+'反向卷腹':[12,15,0],'反向山羊挺':[15,20,0],'悬垂举腿':[10,15,0],'绳索跪姿卷腹':[10,15,2.5],'绳索抗旋转推':[10,15,2.5]};
 
 var PATTERN={'上斜史密斯杠铃卧推':'上斜推','上斜哑铃卧推30°':'上斜推','上斜哑铃卧推':'上斜推','上斜杠铃卧推':'上斜推',
-'平板杠铃卧推':'平推','平板哑铃卧推':'平推','哑铃卧推':'平推'};
+'平板史密斯杠铃卧推':'平推','平板史密斯卧推':'平推','平板杠铃卧推':'平推','平板哑铃卧推':'平推','哑铃卧推':'平推'};
 
 var QUICK=[
   {n:'星巴克高蛋白拿铁(热)',g:591},{n:'美式/黑咖啡',g:350},{n:'原味拿铁(全脂无糖)',g:473},
@@ -1728,9 +1730,9 @@ if(a.bad)f.push(['有 '+a.bad+' 组低效组','负荷 <30% 1RM 或 RIR≥4，下
 if(a.na)f.push(['有 '+a.na+' 组未填余力 (RIR)','留空不计入有效率；下轮记得点一下快捷 RIR。','mid']);
 a.over.forEach(function(o){f.push([o.m+' 超单课上限 ('+o.c+'组)','单课控制在 8–12 组内效率最高。','mid']);});
 a.dup.forEach(function(d){f.push([d.p+' 动作重复 ('+d.c+'组)','同角度留 4 组即可，其余换平板或夹胸。','mid']);});
-if(s.part==='胸'&&!a.pat['平推'])f.push(['缺平板卧推力量锚点','下次保留 3 组平板杠铃维持绝对力量。','mid']);
+if(s.part==='胸'&&!a.pat['平推'])f.push(['缺平板卧推力量锚点','下次按计划安排平板史密斯卧推，替换不追加。','mid']);
 if(a.low)f.push(['有 '+a.low+' 组递减降重','常规组保持同一重量，仅孤立动作末组可降一档收尾。','mid']);
-if(!a.vm['腹/核心'])f.push(['未练核心腹肌','每课末段固定 2–3 组卷腹/举腿。','mid']);
+if((s.part==='胸'||s.part==='腿')&&!a.vm['腹/核心'])f.push(['未练核心腹肌','胸、腿日按当日计划练核心，恢复减量时无需补组。','mid']);
 return f;}
 
 function greensOf(s,a){
