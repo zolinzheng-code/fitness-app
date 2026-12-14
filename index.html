@@ -782,7 +782,7 @@ var EXMAP={
 '自由杠铃深蹲':'股四','哈克深蹲':'股四','腿屈伸':'股四','保加利亚深蹲':'股四','腿举':'股四',
 '哑铃RDL':'腘绳/臀','杠铃RDL':'腘绳/臀','腿弯举':'腘绳/臀','器械腿弯举':'腘绳/臀',
 '内收肌':'内收肌','站姿提踵':'小腿','山羊挺身':'竖脊肌',
-'反向卷腹':'腹/核心','反向山羊挺':'腹/核心','悬垂举腿':'腹/核心','绳索跪姿卷腹':'腹/核心','绳索抗旋转推':'腹/核心','侧平板支撑':'腹/核心'};
+'反向卷腹':'腹/核心','反向山羊挺':'腹/核心','悬垂举腿':'腹/核心','绳索跪姿卷腹':'腹/核心','反向山羊挺身推举':'腹/核心','绳索抗旋转推':'腹/核心','侧平板支撑':'腹/核心'};
 
 var PAIR={'上斜哑铃卧推30°':1,'上斜哑铃卧推':1,'平板哑铃卧推':1,'哑铃卧推':1,'坐姿哑铃推举':1,
 '哑铃RDL':1,'保加利亚深蹲':1,'站姿提踵':1};
@@ -816,7 +816,7 @@ var PLAN_TPL={
     {ex:'腿弯举',mus:'腘绳/臀',aliases:['器械腿弯举'],baseW:48,repLo:10,repHi:14,sets:4,rir:2,step:2.5,rest:'2分',restSec:120,switchRest:'3–5分',switchSec:180,heavy:false,tip:'膝对准器械转轴，髋部贴垫，缓慢还原'},
     {ex:'站姿提踵',mus:'小腿',aliases:[],baseW:16,repLo:12,repHi:16,sets:2,rir:2,step:2,rest:'2分',restSec:120,switchRest:'3–5分',switchSec:180,heavy:false,tip:'扶稳，脚跟缓慢下沉，顶端停一秒'},
     {ex:'反向卷腹',mus:'腹/核心',aliases:[],baseW:0,repLo:12,repHi:15,sets:2,rir:2,step:0,rest:'90–120秒',restSec:105,switchRest:'3–5分',switchSec:180,heavy:false,tip:'下背贴垫后骨盆向上卷起，缓慢控速下放'},
-    {ex:'绳索抗旋转推',mus:'腹/核心',aliases:[],baseW:7.5,repLo:10,repHi:15,sets:2,rir:2,step:2.5,rest:'90–120秒',restSec:105,switchRest:'3–5分',switchSec:180,heavy:false,tip:'每侧10–15次，左右完成记1组按单侧次数填写；核心收紧抗旋转'}
+    {ex:'反向山羊挺身推举',mus:'腹/核心',aliases:[],baseW:5,repLo:10,repHi:15,sets:2,rir:2,step:2.5,rest:'90–120秒',restSec:105,switchRest:'3–5分',switchSec:180,heavy:false,tip:'先徒手试做，再双手共持一只5kg哑铃上推。避免挺腰，腰先累就停。'}
   ],
   '肩':[
     {ex:'史密斯推举',mus:'肩前束',aliases:['坐姿史密斯推举'],baseW:55,repLo:8,repHi:10,sets:3,rir:2,step:2.5,rest:'3–4分',restSec:180,switchRest:'3–5分',switchSec:210,heavy:true,tip:'背部贴稳，避免腰部过度反弓'},
@@ -844,7 +844,7 @@ var RX={
 '反向飞鸟':[12,15,2.5],'器械反向飞鸟':[12,15,2.5],'胸托反向飞鸟':[12,15,2.5],
 '仰卧绳索面拉':[15,20,2.5],'绳索面拉':[15,20,2.5],'坐姿绳索面拉':[15,20,2.5],
 '山羊挺身':[10,15,2.5],'直臂下压':[12,15,2.5],
-'反向卷腹':[12,15,0],'反向山羊挺':[15,20,0],'悬垂举腿':[10,15,0],'绳索跪姿卷腹':[10,15,2.5],'绳索抗旋转推':[10,15,2.5]};
+'反向卷腹':[12,15,0],'反向山羊挺':[15,20,0],'悬垂举腿':[10,15,0],'绳索跪姿卷腹':[10,15,2.5],'反向山羊挺身推举':[10,15,0],'绳索抗旋转推':[10,15,2.5]};
 
 var PATTERN={'上斜史密斯杠铃卧推':'上斜推','上斜哑铃卧推30°':'上斜推','上斜哑铃卧推':'上斜推','上斜杠铃卧推':'上斜推',
 '平板史密斯杠铃卧推':'平推','平板史密斯卧推':'平推','平板杠铃卧推':'平推','平板哑铃卧推':'平推','哑铃卧推':'平推'};
@@ -1591,6 +1591,10 @@ function smartItemRx(tpl,part){
   var outRest={rest:tpl.rest||prof.rest,restSec:tpl.restSec||prof.restSec,switchRest:tpl.switchRest||prof.switchRest,switchSec:tpl.switchSec||prof.switchSec,repsText:defaultReps};
   var log=findLastExerciseLog(tpl,part);
   var w=tpl.baseW, recReps=tpl.repLo, adj='标准起点', basis='暂无近期同部位记录，按标准起点开练';
+  if(tpl.ex==='反向山羊挺身推举'){
+    var trialW=log?Math.min(5,n(log.sets[log.sets.length-1].w)):5;
+    return Object.assign({},tpl,outRest,{w:trialW,recReps:tpl.repLo,sets:outSets,rir:outRir,rirText:outRirText,adj:inRec?'恢复减量':'两周期试做',basis:'只记哑铃总重，按余力减轻，不自动加重'});
+  }
   if(!log){
     if(inRec){
       adj='恢复减量';
@@ -2218,6 +2222,7 @@ if(BWADD[v]){lab.textContent='配重 kg (0=自重)';iw.placeholder='0';tag.textC
 h.textContent='引体填外加配重，自动加体重 '+fmt(S.profile.w)+'kg';}
 else if(BWONLY[v]){lab.textContent='自重 (填 0)';iw.placeholder='0';tag.textContent='纯自重';
 h.textContent='自重核心动作按 RIR 判定有效性';}
+else if(v==='反向山羊挺身推举'){lab.textContent='共持总重 kg';iw.placeholder='0';tag.textContent='不翻倍';h.textContent='双手共持一只5kg哑铃填5，徒手填0';}
 else if(isPair(v)){lab.textContent='单只重量 kg';iw.placeholder='';tag.textContent='单只×2';
 h.textContent='双手哑铃填单只重量，自动×2算总负荷';}
 else if(isPerHandNote(v)){lab.textContent='单只重量 kg';iw.placeholder='';tag.textContent='按每只记';
