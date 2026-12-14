@@ -182,6 +182,13 @@ background:var(--steel-750);border:1px solid var(--steel-600);color:var(--ink-2)
 .feel-tier.t4 .feel-btn.on{background:rgba(255,71,87,.18);border-color:var(--red);box-shadow:0 0 0 1px var(--red)}
 
 /* Read-Only Prescription Reference Card */
+.core-week{margin:4px 0 12px;padding:10px;border:1px solid var(--steel-600);border-radius:var(--r-sm);background:var(--steel-750);font-size:13px;line-height:1.65}
+.core-week .core-moves{white-space:pre-line}
+.core-week summary{cursor:pointer;color:var(--cyan);font-weight:700}
+.core-week .core-line{display:flex;gap:10px;align-items:baseline;padding-top:5px}
+.core-week .core-line b{flex:none;color:var(--ink-2)}
+.core-week .core-line.today b{color:var(--lime)}
+.core-week .core-foot{font-size:12px;color:var(--ink-2);margin-top:6px}
 .ref-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:7px}
 .ref-item{background:var(--steel-750);border:1px solid var(--steel-600);border-radius:var(--r-sm);padding:9px 10px;cursor:pointer;transition:.15s;display:flex;flex-direction:column;gap:4px}
 .ref-item:hover,.ref-item.sel{border-color:var(--cyan);background:var(--steel-700)}
@@ -388,6 +395,11 @@ box-shadow:var(--sh-2);transform:translateX(102%);transition:transform .25s ease
         <h2>📋 今日训练计划参考 <span class="tag" id="refPartTag">标准处方</span></h2>
         <span class="hint" style="margin:0">仅作训练对照参考（点击卡片可填入下方动作框）</span>
       </div>
+      <details class="core-week" open>
+        <summary>腹肌训练 · 五天计划</summary>
+        <div id="coreSchedule"></div>
+        <div class="core-foot" id="coreToday"></div>
+      </details>
       <div class="note cy hide" id="refPartTip" style="margin:0 0 8px"></div>
       <div class="ref-grid" id="refPlanGrid"></div>
     </div>
@@ -2126,7 +2138,24 @@ function selectExOption(ex,mus,w,r,rir){
   handleExerciseSwitch(ex,el('sPart')?el('sPart').value:'');
 }
 
+function renderCoreSchedule(part){
+  var box=el('coreSchedule'), foot=el('coreToday');
+  if(!box||!foot)return;
+  clear(box);
+  ['胸','腿'].forEach(function(day){
+    var line=document.createElement('div'),label=document.createElement('b'),reps=document.createElement('div');
+    line.className='core-line'+(day===part?' today':'');
+    label.textContent=day+'日';
+    reps.className='core-moves';
+    reps.textContent=PLAN_TPL[day].filter(function(t){return t.mus==='腹/核心';}).map(function(t){
+      return t.ex+'  '+t.sets+' × '+t.repLo+'–'+t.repHi+' 次'+(t.ex==='反向山羊挺身推举'?'（共持 5 kg）':'');
+    }).join('\n');
+    line.appendChild(label);line.appendChild(reps);box.appendChild(line);
+  });
+  foot.textContent=(part==='胸'||part==='腿')?'已包含在下方动作卡中，不用加组。减量时以下方组数为准。':'今天是'+part+'日，腹肌休息。以上为胸日和腿日的安排。';
+}
 function renderRefPlan(part){
+  renderCoreSchedule(part);
   var host=el('refPlanGrid'), tag=el('refPartTag'), tip=el('refPartTip');
   if(!host)return;
   clear(host);
