@@ -139,8 +139,14 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--cyan);bo
 textarea{resize:vertical;min-height:70px;height:auto;max-height:none;font-size:13px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
 textarea.training-note{font:inherit;font-size:16px}
 textarea.training-note::placeholder{color:var(--ink-2)}
-.cardio-card>summary{cursor:pointer;font-size:15px;font-weight:800}
-.cardio-card[open]>summary{margin-bottom:12px}
+.cardio-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.cardio-hd h2{font-size:15px;margin:0;white-space:nowrap}
+.cardio-date{width:auto!important;min-width:132px;max-width:155px;height:32px!important;min-height:32px!important;max-height:32px!important;padding:4px 8px!important;font-size:12.5px!important}
+.cardio-r1{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,.8fr) minmax(0,.95fr);gap:6px;align-items:end}
+.cardio-r2{display:flex;gap:6px;align-items:flex-end;margin-top:8px}
+.cardio-r2 textarea{flex:1 1 auto;min-width:0;min-height:40px;height:40px;padding:9px 10px;line-height:20px;resize:vertical}
+.cardio-acts{display:flex;gap:6px;flex:0 0 auto}
+.cardio-acts .btn{height:40px;padding:0 12px;white-space:nowrap}
 #aHistory .id{white-space:pre-line;overflow-wrap:anywhere}
 .in-sm{width:64px!important;height:32px!important;min-height:32px!important;max-height:32px!important;padding:4px 6px!important;font-size:13.5px!important;text-align:center;font-variant-numeric:tabular-nums;display:inline-block!important}
 .btn{min-height:40px;padding:8px 14px;border:0;border-radius:var(--r-sm);cursor:pointer;
@@ -378,30 +384,28 @@ box-shadow:var(--sh-2);transform:translateX(102%);transition:transform .25s ease
       </div>
     </div>
 
-    <details class="card cardio-card" id="cardioCard" style="margin-top:12px">
-      <summary>有氧记录</summary>
+    <div class="card cardio-card" id="cardioCard" style="margin-top:12px">
+      <div class="cardio-hd">
+        <h2>有氧记录</h2>
+        <input class="cardio-date" id="aDate" type="date" form="aForm" aria-label="有氧日期" required>
+      </div>
       <form id="aForm">
         <input type="hidden" id="aId">
-        <div class="sym3">
-          <div><label for="aDate">有氧日期</label><input id="aDate" type="date" required></div>
-          <div><label for="aTime">开始时间（选填）</label><input id="aTime" type="time"></div>
-          <div class="span2-sm"><label for="aMinutes">时长（分钟）</label><input id="aMinutes" type="number" inputmode="numeric" min="1" max="1440" required></div>
+        <div class="cardio-r1">
+          <div><label for="aActivity">项目</label><input id="aActivity" value="爬坡步行" required></div>
+          <div><label for="aMinutes">分钟</label><input id="aMinutes" type="number" inputmode="numeric" min="1" max="1440" placeholder="分钟" required></div>
+          <div><label for="aEffort">强度</label><select id="aEffort"><option value="">未选</option><option>轻松</option><option>适中</option><option>吃力</option></select></div>
         </div>
-        <div class="sym2" style="margin-top:8px">
-          <div><label for="aActivity">有氧项目</label><input id="aActivity" value="爬坡步行" required></div>
-          <div><label for="aEffort">体感强度（选填）</label><select id="aEffort"><option value="">未选</option><option>轻松</option><option>适中</option><option>吃力</option></select></div>
-        </div>
-        <div style="margin-top:8px">
-          <label for="aNote">有氧感受（选填）</label>
-          <textarea class="training-note" id="aNote" rows="2" placeholder="例如：腿有点沉，降了一档坡度"></textarea>
-        </div>
-        <div class="row" style="margin-top:10px">
-          <button class="btn cool sm" id="aSave" type="submit">保存有氧</button>
-          <button class="btn ghost sm hide" id="aCancel" type="button">取消编辑</button>
+        <div class="cardio-r2">
+          <textarea class="training-note" id="aNote" rows="1" aria-label="选填备注" placeholder="选填备注（如：降一档坡度）"></textarea>
+          <div class="cardio-acts">
+            <button class="btn cool" id="aSave" type="submit">保存</button>
+            <button class="btn ghost hide" id="aCancel" type="button">取消</button>
+          </div>
         </div>
       </form>
       <div id="aHistory" aria-live="polite" style="margin-top:10px"></div>
-    </details>
+    </div>
 
     <!-- Read-Only Prescription Reference Card (No need to edit, purely for reference) -->
     <div class="card" style="margin-top:12px">
@@ -1897,11 +1901,13 @@ c.classList.add(S.sessions.length?'ok':'warn');
 t.textContent='已存 '+S.sessions.length+' 练 · 最新 '+(last?(last.date.slice(5)+' '+last.part):'—');}
 
 /* SECTION: log, read-only prescription reference & selectable exercise tabs */
+var cardioEditTime='';
 function resetCardioForm(date){
   el('aForm').reset();
   el('aId').value='';
-  el('aDate').value=date;
-  el('aSave').textContent='保存有氧';
+  cardioEditTime='';
+  el('aDate').value=date||today();
+  el('aSave').textContent='保存';
   el('aCancel').classList.add('hide');
 }
 
@@ -1920,7 +1926,7 @@ function renderCardio(){
     var actions=document.createElement('div');actions.className='row';actions.style.marginTop='6px';
     var edit=document.createElement('button');edit.type='button';edit.className='btn ghost xs';edit.textContent='编辑';
     edit.addEventListener('click',function(){
-      el('aId').value=a.id;el('aDate').value=a.date;el('aTime').value=a.time||'';
+      el('aId').value=a.id;el('aDate').value=a.date;cardioEditTime=a.time||'';
       el('aActivity').value=a.activity;el('aMinutes').value=a.minutes;el('aEffort').value=a.effort||'';
       el('aNote').value=a.note||'';el('aSave').textContent='保存修改';el('aCancel').classList.remove('hide');
       el('aActivity').focus();
@@ -1939,8 +1945,8 @@ function saveCardio(event){
   event.preventDefault();
   var activity=el('aActivity').value.trim();
   if(!activity){toast('请填写有氧项目','bad');el('aActivity').focus();return;}
-  var id=el('aId').value, date=el('aDate').value;
-  var record={id:id||uid(),date:date,time:el('aTime').value,activity:activity,minutes:el('aMinutes').valueAsNumber,
+  var id=el('aId').value, date=el('aDate').value||today();
+  var record={id:id||uid(),date:date,time:id?cardioEditTime:'',activity:activity,minutes:el('aMinutes').valueAsNumber||n(el('aMinutes').value),
     effort:el('aEffort').value,note:el('aNote').value.trim()};
   writeCardio(record);resetCardioForm(date);toast('有氧已保存','ok');
 }
